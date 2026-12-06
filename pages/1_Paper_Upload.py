@@ -170,11 +170,24 @@ def dialog_delete_collection(col_id: str, col_name: str) -> None:
             st.rerun()
     with col_d:
         if st.button("Delete Workspace", type="primary", use_container_width=True, key="confirm_col_del"):
-            db.delete_collection(col_id)
+            if col_id:
+                db.delete_collection(col_id)
+                for idx_ext in (".faiss", ".meta.json", ".info.json"):
+                    idx_p = Path(settings.index_dir) / f"{col_id}{idx_ext}"
+                    if idx_p.exists():
+                        try:
+                            idx_p.unlink()
+                        except Exception:
+                            pass
             all_cols = db.list_collections()
             if all_cols:
                 st.session_state["active_collection_id"] = all_cols[0]["id"]
                 st.session_state["active_collection_name"] = all_cols[0]["name"]
+                st.session_state["_pending_col_name"] = all_cols[0]["name"]
+            else:
+                st.session_state.pop("active_collection_id", None)
+                st.session_state.pop("active_collection_name", None)
+                st.session_state.pop("_pending_col_name", None)
             st.toast(f"Workspace '{col_name}' deleted.", icon="🗑️")
             st.rerun()
 

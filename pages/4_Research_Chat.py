@@ -42,7 +42,7 @@ def confirm_clear_session(session_id: str, col_id: str):
     col_del, col_cancel = st.columns(2)
     with col_del:
         if st.button("Yes, Clear History", type="primary", use_container_width=True):
-            fresh_id = db.create_chat_session(col_id, f"Research Chat {datetime.now().strftime('%H:%M')}")
+            fresh_id = db.create_chat_session(col_id, f"Research Chat {datetime.now().strftime('%H:%M:%S')}")
             st.session_state["active_session_id"] = fresh_id
             st.toast("Chat session reset.", icon="🗑️")
             st.rerun()
@@ -158,7 +158,10 @@ def main():
             sessions = db.list_chat_sessions(active_col_id)
             st.session_state["active_session_id"] = new_id
 
-        sess_options = {s.get("title", f"Session {idx+1}"): s.get("id", "") for idx, s in enumerate(sessions)}
+        sess_options = {
+            f"{s.get('title') or f'Session {idx + 1}'} ({str(s.get('id', ''))[:6]})": s.get("id", "")
+            for idx, s in enumerate(sessions)
+        }
         current_sess_id = st.session_state.get("active_session_id")
         if current_sess_id not in sess_options.values():
             current_sess_id = list(sess_options.values())[0]
@@ -307,10 +310,10 @@ def main():
                 if cits and isinstance(cits, list):
                     with st.expander(f"📚 View {len(cits)} Grounded Citations & Excerpts"):
                         for c_idx, cit in enumerate(cits, 1):
-                            p_title = cit.get("paper_title", "Unknown Paper")
+                            p_title = cit.get("paper_title") or "Unknown Paper"
                             p_num = cit.get("page_number", "?")
-                            s_name = cit.get("section_name", "General")
-                            snip_txt = cit.get("snippet", "")
+                            s_name = cit.get("section_name") or "General"
+                            snip_txt = cit.get("snippet") or ""
                             pill = citation_pill(p_num)
 
                             st.markdown(
@@ -411,11 +414,11 @@ def main():
                                 f"""
                                 <div style="background: var(--rl-surface); border: 1px solid var(--rl-border); border-radius: 8px; padding: 10px; margin-bottom: 8px;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                                        <span style="font-weight: 600; font-size: 0.9rem; color: var(--rl-text-primary);">Source #{c_idx}: {html.escape(cit.paper_title)}</span>
-                                        <div>{pill} <span style="font-size: 0.75rem; color: var(--rl-text-muted); margin-left: 4px;">Section: {html.escape(cit.section_name)}</span></div>
+                                        <span style="font-weight: 600; font-size: 0.9rem; color: var(--rl-text-primary);">Source #{c_idx}: {html.escape(cit.paper_title or 'Unknown Paper')}</span>
+                                        <div>{pill} <span style="font-size: 0.75rem; color: var(--rl-text-muted); margin-left: 4px;">Section: {html.escape(cit.section_name or 'General')}</span></div>
                                     </div>
                                     <div class="rl-evidence-quote" style="margin: 0; font-size: 0.88rem;">
-                                        "{html.escape(cit.snippet)}"
+                                        "{html.escape(cit.snippet or '')}"
                                     </div>
                                 </div>
                                 """,

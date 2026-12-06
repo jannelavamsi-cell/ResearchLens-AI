@@ -4,10 +4,11 @@ Provides live corpus metrics, workflow step progression, recent activity,
 and quick action routing across all research modules.
 """
 
+import html
+
 import streamlit as st
 
 from core.config import settings
-from core.llm import get_llm_client
 from database.db_manager import DBManager
 from ui.components import render_footer, safe_page_render, stat_card
 from ui.theme import inject_custom_css
@@ -37,7 +38,7 @@ def render_dashboard() -> None:
             <div class="rl-hero-title">🔬 Welcome to ResearchLens AI</div>
             <p class="rl-hero-subtitle">
                 Intelligent, evidence-grounded research paper analysis and comparative literature review platform.
-                Active workspace: <b>{current_col_name}</b>.
+                Active workspace: <b>{html.escape(str(current_col_name))}</b>.
             </p>
         </div>
         """,
@@ -108,13 +109,15 @@ def render_dashboard() -> None:
             icon="🔍",
         )
     with c4:
-        llm = get_llm_client()
-        h = llm.health_check()
-        h_model = h.get("model", "Active")
+        model_label = (
+            settings.gemini_model
+            if settings.llm_provider == "gemini"
+            else (settings.ollama_model if settings.llm_provider == "ollama" else settings.openai_model)
+        )
         stat_card(
             label="AI Intelligence",
             value=settings.llm_provider.upper(),
-            sublabel=f"Model: {h_model}",
+            sublabel=f"Model: {model_label}",
             icon="⚡",
         )
 

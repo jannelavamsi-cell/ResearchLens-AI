@@ -266,7 +266,21 @@ def render_analysis_page() -> None:
                         st.caption(f"Shape: {row_count} rows × {col_count} cols")
 
                         if headers and rows and isinstance(rows, list):
-                            st.dataframe(pd.DataFrame(rows, columns=headers), use_container_width=True, hide_index=True)
+                            # Disambiguate duplicate headers and align row lengths so PyArrow/DataFrame never crashes
+                            seen_h = {}
+                            safe_headers = []
+                            for h_item in headers:
+                                h_str = str(h_item or "Col")
+                                count = seen_h.get(h_str, 0) + 1
+                                seen_h[h_str] = count
+                                safe_headers.append(h_str if count == 1 else f"{h_str} ({count})")
+                            safe_rows = [
+                                (list(r)[: len(safe_headers)] + [""] * max(0, len(safe_headers) - len(r)))
+                                if isinstance(r, list)
+                                else [str(r)] + [""] * (len(safe_headers) - 1)
+                                for r in rows
+                            ]
+                            st.dataframe(pd.DataFrame(safe_rows, columns=safe_headers), use_container_width=True, hide_index=True)
                         elif rows and isinstance(rows, list):
                             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
                     except Exception as t_err:

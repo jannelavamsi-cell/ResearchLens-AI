@@ -3,6 +3,8 @@ ResearchLens AI - Intelligent Research-Paper Analysis & Comparative Literature R
 Main Streamlit application entry point and structured navigation shell.
 """
 
+import sqlite3
+
 import streamlit as st
 
 from core.config import settings
@@ -88,8 +90,13 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    # Active Collection Selector
+    # Active Collection Selector (apply any pending programmatic workspace switch before widget creation)
     col_names = [c.get("name", "Default Workspace") for c in collections]
+    pending_ws = st.session_state.pop("_pending_col_name", None)
+    if pending_ws and pending_ws in col_names:
+        st.session_state["app_active_col_select"] = pending_ws
+        st.session_state["active_collection_name"] = pending_ws
+
     current_col_name = st.session_state.get("active_collection_name", col_names[0])
     selected_idx = col_names.index(current_col_name) if current_col_name in col_names else 0
 
@@ -109,15 +116,33 @@ with st.sidebar:
 
     # Quick Collection Creator Expander
     with st.expander("➕ New Workspace", expanded=False):
-        new_name = st.text_input("Workspace Name", key="nav_new_col_name")
-        new_desc = st.text_input("Description", key="nav_new_col_desc")
-        if st.button("Create Workspace", use_container_width=True, key="nav_btn_new_col"):
-            if new_name.strip():
-                new_id = db.create_collection(new_name.strip(), new_desc.strip())
-                st.session_state["active_collection_id"] = new_id
-                st.session_state["active_collection_name"] = new_name.strip()
-                st.success(f"Created '{new_name}'")
+        with st.form("nav_new_col_form", clear_on_submit=True):
+            new_name = st.text_input("Workspace Name", key="nav_new_col_name")
+            new_desc = st.text_input("Description", key="nav_new_col_desc")
+            submitted_ws = st.form_submit_button("Create Workspace", use_container_width=True)
+        if submitted_ws:
+            clean_name = new_name.strip()
+            if not clean_name:
+                st.warning("Please enter a workspace name.")
+            elif any(c.get("name", "").strip().lower() == clean_name.lower() for c in collections):
+                existing_col = next(
+                    c for c in collections if c.get("name", "").strip().lower() == clean_name.lower()
+                )
+                st.session_state["active_collection_id"] = existing_col["id"]
+                st.session_state["active_collection_name"] = existing_col["name"]
+                st.session_state["_pending_col_name"] = existing_col["name"]
+                st.warning(f"Workspace '{clean_name}' already exists — switched to it.")
                 st.rerun()
+            else:
+                try:
+                    new_id = db.create_collection(clean_name, new_desc.strip())
+                    st.session_state["active_collection_id"] = new_id
+                    st.session_state["active_collection_name"] = clean_name
+                    st.session_state["_pending_col_name"] = clean_name
+                    st.success(f"Created '{clean_name}'")
+                    st.rerun()
+                except sqlite3.IntegrityError:
+                    st.warning(f"Workspace '{clean_name}' already exists.")
 
 # ---------------------------------------------------------------------------
 # Run Routed Page
@@ -129,10 +154,20 @@ pg.run()
 # Sidebar Bottom: System Health & Version
 # ---------------------------------------------------------------------------
 
+
+@st.cache_data(ttl=120, show_spinner=False)
+def _cached_sidebar_llm_health(_provider: str, _model: str) -> dict:
+    return get_llm_client().health_check()
+
+
 with st.sidebar:
     st.markdown("---")
-    llm = get_llm_client()
-    health = llm.health_check()
+    active_model_tag = (
+        settings.gemini_model
+        if settings.llm_provider == "gemini"
+        else (settings.ollama_model if settings.llm_provider == "ollama" else settings.openai_model)
+    )
+    health = _cached_sidebar_llm_health(settings.llm_provider, active_model_tag)
     h_status = health.get("status", "error")
     h_model = health.get("model", "Active")
 

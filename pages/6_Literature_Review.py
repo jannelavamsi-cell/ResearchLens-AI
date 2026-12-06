@@ -109,7 +109,8 @@ def main():
     # -----------------------------------------------------------------------
     # Review Synthesis State & Execution
     # -----------------------------------------------------------------------
-    review_cache_key = f"lit_review_{active_col_id}_{ref_style}_{len(selected_pids) if selected_pids else len(papers)}"
+    scope_tag = "_".join(sorted(selected_pids)) if selected_pids else f"all_{len(papers)}"
+    review_cache_key = f"lit_review_{active_col_id}_{ref_style}_{scope_tag}"
 
     if generate_btn or review_cache_key not in st.session_state:
         with st.status("Synthesizing comprehensive academic literature review...", expanded=True) as status:
