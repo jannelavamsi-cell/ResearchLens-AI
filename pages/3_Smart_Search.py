@@ -206,10 +206,20 @@ def main():
     # -----------------------------------------------------------------------
     # Retrieval Execution
     # -----------------------------------------------------------------------
-    # Auto-ensure BM25 and Semantic indices are ready
-    if current_collection_id not in bm25_engine._chunks:
-        if all_chunks:
+    # Auto-ensure BM25 and Semantic indices match current collection chunk count
+    if all_chunks:
+        if current_collection_id not in bm25_engine._chunks or len(bm25_engine._chunks[current_collection_id]) != len(all_chunks):
             bm25_engine.index_chunks(current_collection_id, all_chunks)
+        idx_file = semantic_engine._index_path(current_collection_id)
+        needs_faiss_rebuild = not idx_file.exists()
+        if not needs_faiss_rebuild:
+            try:
+                loaded_idx, loaded_meta = semantic_engine._load_or_create(current_collection_id)
+                if loaded_idx.ntotal != len(all_chunks) or len(loaded_meta) != len(all_chunks):
+                    needs_faiss_rebuild = True
+            except Exception:
+                needs_faiss_rebuild = True
+        if needs_faiss_rebuild:
             semantic_engine.rebuild_index(current_collection_id, all_chunks)
 
     results: List[SearchResult] = []

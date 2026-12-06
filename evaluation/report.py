@@ -300,6 +300,8 @@ def run_evaluation_suite(
     gold_path: str = "evaluation/testset/gold_testset.json",
     output_path: str = "evaluation/smoke_synthetic/smoke_results.md",
     allow_fallback: bool = False,
+    db_path: str | None = None,
+    index_dir: str | None = None,
 ) -> Dict[str, Any]:
     """
     Runs the synthetic fixture pipeline sanity suite (isolated from real-paper RESULTS.md).
@@ -322,7 +324,7 @@ def run_evaluation_suite(
     with open(gold_path, "r", encoding="utf-8") as f:
         gold_data = json.load(f)
 
-    db = DatabaseManager()
+    db = DatabaseManager(db_path=db_path) if db_path else DatabaseManager()
     collections = db.list_collections()
     if not collections:
         raise ValueError("No database collections found to evaluate.")
@@ -332,7 +334,7 @@ def run_evaluation_suite(
 
     ext_results = evaluate_extraction(gold_data["extractions"], db)
     ret_details = evaluate_retrieval_ablation(
-        gold_data["retrieval_queries"], col_id, db, k_eval=3, include_details=True
+        gold_data["retrieval_queries"], col_id, db, k_eval=3, include_details=True, index_dir=index_dir
     )
     rag_results = evaluate_rag(gold_data["rag_questions"], col_id, db)
 

@@ -15,6 +15,8 @@ import streamlit as st
 from core.config import settings
 from database.db_manager import DBManager
 from modules.chunking import SectionAwareChunker
+from modules.hybrid_search import invalidate_collection_indexes
+from modules.keyword_extraction import extract_paper_keywords
 from modules.metadata_extraction import MetadataExtractor
 from modules.pdf_processor import PDFProcessor
 from modules.results_tables import normalize_table_dict
@@ -114,6 +116,14 @@ def process_single_pdf(file_bytes: bytes, filename: str, collection_id: str) -> 
         )
 
         db.update_paper_status(paper_id, "ready", f"Successfully indexed {len(chunks)} chunks.")
+        try:
+            extract_paper_keywords(paper_id, db=db, top_n=15)
+        except Exception as kw_err:
+            logger.warning(f"Keyword extraction skipped for '{filename}': {kw_err}")
+        try:
+            invalidate_collection_indexes(collection_id, db)
+        except Exception as idx_err:
+            logger.warning(f"Index refresh warning for '{filename}': {idx_err}")
         logger.info(f"Successfully processed paper '{filename}' (ID: {paper_id})")
         return True, f"Successfully processed '{filename}' ({len(pages)} pages, {len(chunks)} chunks)."
 

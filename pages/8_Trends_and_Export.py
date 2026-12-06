@@ -233,8 +233,12 @@ def main():
                     with st.spinner("Synthesizing and compiling literature review..."):
                         draft = synthesize_literature_review(collection_id=active_col_id, db=db)
                         if "Markdown" in lr_format:
-                            md_bytes = review_to_markdown(draft).encode("utf-8")
-                            st.download_button("📥 Download .md", data=md_bytes, file_name=f"literature_review_{active_col_name[:8]}.md", mime="text/markdown", use_container_width=True)
+                            st.session_state["export_lr_artifact"] = (
+                                "📥 Download .md",
+                                review_to_markdown(draft).encode("utf-8"),
+                                f"literature_review_{active_col_name[:8]}.md",
+                                "text/markdown",
+                            )
                         elif "Word" in lr_format:
                             secs = [
                                 {"title": "1. Introduction", "content": draft.introduction},
@@ -243,7 +247,12 @@ def main():
                                 {"title": "4. Conclusion", "content": draft.conclusion},
                             ]
                             buf = export_to_docx(title=draft.title, sections=secs, references=draft.references, disclaimer=draft.disclaimer)
-                            st.download_button("📥 Download .docx", data=buf.getvalue(), file_name=f"literature_review_{active_col_name[:8]}.docx", mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
+                            st.session_state["export_lr_artifact"] = (
+                                "📥 Download .docx",
+                                buf.getvalue(),
+                                f"literature_review_{active_col_name[:8]}.docx",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            )
                         elif "PDF" in lr_format:
                             secs = [
                                 {"title": "1. Introduction", "content": draft.introduction},
@@ -252,8 +261,16 @@ def main():
                                 {"title": "4. Conclusion", "content": draft.conclusion},
                             ]
                             buf = export_to_pdf(title=draft.title, sections=secs, references=draft.references, disclaimer=draft.disclaimer)
-                            st.download_button("📥 Download .pdf", data=buf.getvalue(), file_name=f"literature_review_{active_col_name[:8]}.pdf", mime="application/pdf", use_container_width=True)
+                            st.session_state["export_lr_artifact"] = (
+                                "📥 Download .pdf",
+                                buf.getvalue(),
+                                f"literature_review_{active_col_name[:8]}.pdf",
+                                "application/pdf",
+                            )
                         st.toast("Literature review compiled successfully!", icon="✅")
+                if "export_lr_artifact" in st.session_state:
+                    lbl, payload_bytes, fname, mime_t = st.session_state["export_lr_artifact"]
+                    st.download_button(lbl, data=payload_bytes, file_name=fname, mime=mime_t, key="dl_lr_btn", use_container_width=True)
 
         # 2. Paper Comparison Matrix Export Card
         with card_col2:
@@ -272,35 +289,60 @@ def main():
                 )
                 cmp_format = st.selectbox("Format", ["Markdown (.md)", "Microsoft Word (.docx)", "Adobe PDF (.pdf)", "CSV Table (.csv)"], key="export_cmp_fmt")
                 if st.button("Compile Comparison Report", key="btn_compile_cmp", type="primary", use_container_width=True):
-                    with st.spinner("Building comparison report..."):
-                        pids = [p["id"] for p in papers[:5] if p.get("id")]
-                        matrix = build_comparison_matrix(pids, db)
-                        warning = check_comparability(matrix)
-                        narrative = generate_comparison_narrative(matrix, warning)
+                    pids = [p["id"] for p in papers[:5] if p.get("id")]
+                    if len(pids) < 2:
+                        st.warning("Upload at least 2 papers in this workspace to compile a comparison report.")
+                    else:
+                        with st.spinner("Building comparison report..."):
+                            matrix = build_comparison_matrix(pids, db)
+                            warning = check_comparability(matrix)
+                            narrative = generate_comparison_narrative(matrix, warning)
 
-                        if "Markdown" in cmp_format:
-                            md_bytes = matrix_to_markdown(matrix, warning, narrative).encode("utf-8")
-                            st.download_button("📥 Download .md", data=md_bytes, file_name=f"paper_comparison_{active_col_name[:8]}.md", mime="text/markdown", use_container_width=True)
-                        elif "CSV" in cmp_format:
-                            df = matrix_to_dataframe(matrix)
-                            st.download_button("📥 Download .csv", data=df.to_csv().encode("utf-8"), file_name=f"paper_comparison_{active_col_name[:8]}.csv", mime="text/csv", use_container_width=True)
-                        elif "Word" in cmp_format:
-                            df = matrix_to_dataframe(matrix)
-                            table_rows = [["Component"] + list(df.columns)]
-                            for idx_val, row in df.iterrows():
-                                table_rows.append([str(idx_val)] + [str(v) for v in row.values])
-                            secs = [{"title": "Comparative Synthesis Narrative", "content": narrative}]
-                            if warning.has_warning:
-                                secs.insert(0, {"title": "Comparability Warning", "content": warning.message})
-                            buf = export_to_docx(title="Cross-Paper Comparative Analysis", sections=secs, table_data=table_rows, disclaimer="Direct ranking across distinct experimental benchmarks is scientifically invalid.")
-                            st.download_button("📥 Download .docx", data=buf.getvalue(), file_name=f"paper_comparison_{active_col_name[:8]}.docx", mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
-                        elif "PDF" in cmp_format:
-                            secs = [{"title": "Comparative Synthesis Narrative", "content": narrative}]
-                            if warning.has_warning:
-                                secs.insert(0, {"title": "Comparability Warning", "content": warning.message})
-                            buf = export_to_pdf(title="Cross-Paper Comparative Analysis", sections=secs, disclaimer="Direct ranking across distinct experimental benchmarks is scientifically invalid.")
-                            st.download_button("📥 Download .pdf", data=buf.getvalue(), file_name=f"paper_comparison_{active_col_name[:8]}.pdf", mime="application/pdf", use_container_width=True)
-                        st.toast("Comparison report compiled successfully!", icon="✅")
+                            if "Markdown" in cmp_format:
+                                st.session_state["export_cmp_artifact"] = (
+                                    "📥 Download .md",
+                                    matrix_to_markdown(matrix, warning, narrative).encode("utf-8"),
+                                    f"paper_comparison_{active_col_name[:8]}.md",
+                                    "text/markdown",
+                                )
+                            elif "CSV" in cmp_format:
+                                df = matrix_to_dataframe(matrix)
+                                st.session_state["export_cmp_artifact"] = (
+                                    "📥 Download .csv",
+                                    df.to_csv().encode("utf-8"),
+                                    f"paper_comparison_{active_col_name[:8]}.csv",
+                                    "text/csv",
+                                )
+                            elif "Word" in cmp_format:
+                                df = matrix_to_dataframe(matrix)
+                                table_rows = [["Component"] + list(df.columns)]
+                                for idx_val, row in df.iterrows():
+                                    table_rows.append([str(idx_val)] + [str(v) for v in row.values])
+                                secs = [{"title": "Comparative Synthesis Narrative", "content": narrative}]
+                                if warning.has_warning:
+                                    secs.insert(0, {"title": "Comparability Warning", "content": warning.message})
+                                buf = export_to_docx(title="Cross-Paper Comparative Analysis", sections=secs, table_data=table_rows, disclaimer="Direct ranking across distinct experimental benchmarks is scientifically invalid.")
+                                st.session_state["export_cmp_artifact"] = (
+                                    "📥 Download .docx",
+                                    buf.getvalue(),
+                                    f"paper_comparison_{active_col_name[:8]}.docx",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                )
+                            elif "PDF" in cmp_format:
+                                secs = [{"title": "Comparative Synthesis Narrative", "content": narrative}]
+                                if warning.has_warning:
+                                    secs.insert(0, {"title": "Comparability Warning", "content": warning.message})
+                                buf = export_to_pdf(title="Cross-Paper Comparative Analysis", sections=secs, disclaimer="Direct ranking across distinct experimental benchmarks is scientifically invalid.")
+                                st.session_state["export_cmp_artifact"] = (
+                                    "📥 Download .pdf",
+                                    buf.getvalue(),
+                                    f"paper_comparison_{active_col_name[:8]}.pdf",
+                                    "application/pdf",
+                                )
+                            st.toast("Comparison report compiled successfully!", icon="✅")
+                if "export_cmp_artifact" in st.session_state:
+                    lbl, payload_bytes, fname, mime_t = st.session_state["export_cmp_artifact"]
+                    st.download_button(lbl, data=payload_bytes, file_name=fname, mime=mime_t, key="dl_cmp_btn", use_container_width=True)
 
         st.markdown("<div style='margin-top: 0.5rem;'></div>", unsafe_allow_html=True)
         card_col3, card_col4 = st.columns(2)
@@ -343,14 +385,32 @@ def main():
                             md_lines = ["# Grounded Research Gaps Analysis\n"]
                             for s in secs:
                                 md_lines.append(f"## {s['title']}\n{s['content']}\n---\n")
-                            st.download_button("📥 Download .md", data="\n".join(md_lines).encode("utf-8"), file_name=f"research_gaps_{active_col_name[:8]}.md", mime="text/markdown", use_container_width=True)
+                            st.session_state["export_gap_artifact"] = (
+                                "📥 Download .md",
+                                "\n".join(md_lines).encode("utf-8"),
+                                f"research_gaps_{active_col_name[:8]}.md",
+                                "text/markdown",
+                            )
                         elif "Word" in gap_format:
                             buf = export_to_docx(title="Grounded Research Gaps & Opportunities Report", sections=secs)
-                            st.download_button("📥 Download .docx", data=buf.getvalue(), file_name=f"research_gaps_{active_col_name[:8]}.docx", mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document", use_container_width=True)
+                            st.session_state["export_gap_artifact"] = (
+                                "📥 Download .docx",
+                                buf.getvalue(),
+                                f"research_gaps_{active_col_name[:8]}.docx",
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            )
                         elif "PDF" in gap_format:
                             buf = export_to_pdf(title="Grounded Research Gaps & Opportunities Report", sections=secs)
-                            st.download_button("📥 Download .pdf", data=buf.getvalue(), file_name=f"research_gaps_{active_col_name[:8]}.pdf", mime="application/pdf", use_container_width=True)
+                            st.session_state["export_gap_artifact"] = (
+                                "📥 Download .pdf",
+                                buf.getvalue(),
+                                f"research_gaps_{active_col_name[:8]}.pdf",
+                                "application/pdf",
+                            )
                         st.toast("Research gaps report compiled successfully!", icon="✅")
+                if "export_gap_artifact" in st.session_state:
+                    lbl, payload_bytes, fname, mime_t = st.session_state["export_gap_artifact"]
+                    st.download_button(lbl, data=payload_bytes, file_name=fname, mime=mime_t, key="dl_gap_btn", use_container_width=True)
 
         # 4. Collection BibTeX Export Card
         with card_col4:
@@ -370,14 +430,16 @@ def main():
                 st.selectbox("Format", ["BibTeX (.bib)"], disabled=True, key="export_bib_fmt")
                 if st.button("Generate BibTeX File", key="btn_compile_bib", type="primary", use_container_width=True):
                     bib_content = export_bibtex_file(papers)
-                    st.download_button(
-                        label="📥 Download .bib",
-                        data=bib_content.encode("utf-8"),
-                        file_name=f"collection_{active_col_name[:8]}.bib",
-                        mime="text/plain",
-                        use_container_width=True,
+                    st.session_state["export_bib_artifact"] = (
+                        "📥 Download .bib",
+                        bib_content.encode("utf-8"),
+                        f"collection_{active_col_name[:8]}.bib",
+                        "text/plain",
                     )
                     st.toast("BibTeX file generated successfully!", icon="✅")
+                if "export_bib_artifact" in st.session_state:
+                    lbl, payload_bytes, fname, mime_t = st.session_state["export_bib_artifact"]
+                    st.download_button(lbl, data=payload_bytes, file_name=fname, mime=mime_t, key="dl_bib_btn", use_container_width=True)
 
 
 if __name__ == "__main__":

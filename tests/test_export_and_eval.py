@@ -104,27 +104,35 @@ def test_retrieval_evaluation_math():
     assert is_chunk_relevant(text, ["quantum", "astronomy"]) is False
 
 
-def test_evaluation_suite_run():
-    import os
-    import tempfile
-
+def test_evaluation_suite_run(tmp_path):
+    from core.schemas import ExtractedField, PageSchema
+    from database.db_manager import DatabaseManager
     from evaluation.report import run_evaluation_suite
 
-    with tempfile.NamedTemporaryFile(suffix=".md", delete=False) as tmp:
-        out_path = tmp.name
+    out_path = tmp_path / "smoke_out.md"
+    db = DatabaseManager(str(tmp_path / "eval_suite.db"))
+    cid = db.create_collection("SmokeCol")
+    pid = db.insert_paper(cid, "h_s1", "paper_1_medical_nlp.pdf", "paper_1_medical_nlp.pdf", "ClinicalBERT", n_pages=2)
+    db.update_paper_status(pid, "ready")
+    db.insert_pages(pid, [PageSchema(paper_id=pid, page_number=1, text="We evaluate ClinicalBERT on MIMIC-III clinical text.")])
+    db.insert_chunks([
+        {"id": "chk_s1", "paper_id": pid, "chunk_index": 0, "page_start": 1, "page_end": 1, "section_name": "Methodology", "text": "ClinicalBERT evaluated on MIMIC-III diagnostic dataset.", "token_count": 10},
+        {"id": "chk_s2", "paper_id": pid, "chunk_index": 1, "page_start": 2, "page_end": 2, "section_name": "Limitations", "text": "Computational cost and GPU memory bottleneck.", "token_count": 10},
+    ])
+    db.insert_or_update_extraction(
+        pid, ExtractedField(field_name="datasets", value="MIMIC-III", evidence_quote="MIMIC-III", page=1, verified=True, user_override=True)
+    )
 
-    try:
-        results = run_evaluation_suite(output_path=out_path, allow_fallback=True)
-        assert "retrieval" in results
-        assert "extraction" in results
-        assert "rag" in results
-        assert os.path.exists(out_path)
-    finally:
-        if os.path.exists(out_path):
-            try:
-                os.remove(out_path)
-            except Exception:
-                pass
+    results = run_evaluation_suite(
+        output_path=str(out_path),
+        allow_fallback=True,
+        db_path=str(tmp_path / "eval_suite.db"),
+        index_dir=str(tmp_path / "idx"),
+    )
+    assert "retrieval" in results
+    assert "extraction" in results
+    assert "rag" in results
+    assert out_path.exists()
 
 
 def test_generate_label_template(tmp_path):
