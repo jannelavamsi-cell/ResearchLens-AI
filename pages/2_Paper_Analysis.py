@@ -10,13 +10,14 @@ import logging
 import pandas as pd
 import streamlit as st
 
-from database.db_manager import DatabaseManager
-from modules.research_extraction import (
+from researchmind.analysis import (
     CORE_FIELDS,
     FIELD_DESCRIPTIONS,
     extract_paper_components,
+    extract_tables_from_pdf,
+    get_paper_results_tables,
 )
-from modules.results_tables import get_paper_results_tables
+from researchmind.db import DatabaseManager
 from ui.components import (
     citation_pill,
     empty_state,
@@ -91,10 +92,10 @@ def render_analysis_page() -> None:
     paper_title = current_paper.get("title") or current_paper.get("filename", "Untitled Paper")
     paper_pages = current_paper.get("n_pages", 0)
     paper_status = current_paper.get("status", "ready")
-    authors = current_paper.get("authors") or "Not found"
-    venue = current_paper.get("venue") or "Not found"
-    year = str(current_paper.get("year")) if current_paper.get("year") else "Not found"
-    doi = current_paper.get("doi") or "Not found"
+    authors = current_paper.get("authors") or "Authors not detected"
+    venue = current_paper.get("venue") or "Venue not specified"
+    year = str(current_paper.get("year")) if current_paper.get("year") else "Year unknown"
+    doi = current_paper.get("doi") or "No DOI"
 
     with st.container(border=True):
         col_m1, col_m2 = st.columns([3, 1])
@@ -170,18 +171,10 @@ def render_analysis_page() -> None:
                         st.markdown(status_badge("info", "Researcher Override"), unsafe_allow_html=True)
                     elif field.value == "Not stated in paper":
                         st.markdown(status_badge("neutral", "Not Stated"), unsafe_allow_html=True)
-                    elif not (field.evidence_quote or "").strip():
-                        st.markdown(status_badge("warning", "No supporting quote"), unsafe_allow_html=True)
                     elif field.verified:
-                        st.markdown(status_badge("verified", "Evidence-Aligned (Lexical)"), unsafe_allow_html=True)
+                        st.markdown(status_badge("verified", "Verified Quote"), unsafe_allow_html=True)
                     else:
                         st.markdown(status_badge("warning", "Unverified Quote"), unsafe_allow_html=True)
-
-                    if getattr(field, "generation_mode", "llm") == "extractive_fallback":
-                        st.markdown(
-                            status_badge("warning", "Extractive Fallback"),
-                            unsafe_allow_html=True,
-                        )
 
                     if field.page > 0:
                         st.markdown(citation_pill(field.page), unsafe_allow_html=True)
@@ -208,31 +201,17 @@ def render_analysis_page() -> None:
 
     with tab_tables:
         st.subheader("Extracted Experimental Tables")
-        show_rejected = st.checkbox(
-            "Show rejected candidates (debug)",
-            value=False,
-            key="chk_show_rejected_tables",
-        )
-        stored_tables = get_paper_results_tables(
-            active_paper_id, db, include_rejected=show_rejected
-        )
+        stored_tables = get_paper_results_tables(active_paper_id, db)
 
         col_t1, col_t2 = st.columns([3, 1])
         with col_t1:
-            kept_cnt = sum(1 for t in stored_tables if t.get("is_accepted", True))
-            rej_cnt = len(stored_tables) - kept_cnt
-            cap_text = f"Detected **{kept_cnt}** accepted tables from PDF layout"
-            if show_rejected:
-                cap_text += f" (+ **{rej_cnt}** rejected candidates)."
-            else:
-                cap_text += "."
-            st.caption(cap_text)
+            st.caption(f"Detected **{len(stored_tables)}** tables from PDF layout.")
         with col_t2:
             if st.button("📊 Extract / Rebuild Tables", use_container_width=True, key="btn_extract_tables"):
                 file_path = current_paper.get("file_path")
                 if file_path:
                     with st.status("Analyzing document layout...", expanded=True) as status:
-                        db.reextract_tables_for_paper(active_paper_id)
+                        extract_tables_from_pdf(file_path, active_paper_id, db=db)
                         status.update(label="Tables extracted successfully!", state="complete")
                     st.toast("Tables updated!", icon="📊")
                     st.rerun()
@@ -245,12 +224,8 @@ def render_analysis_page() -> None:
                     try:
                         t_page = t.get("page_number", t.get("page", "?"))
                         t_idx = t.get("table_index", 1)
-                        is_acc = t.get("is_accepted", True)
                         is_res = t.get("is_results_table", False)
-                        if not is_acc:
-                            badge_label = "⛔ Rejected Candidate"
-                        else:
-                            badge_label = "🏆 Scientific Results Table" if is_res else "📋 Layout Table"
+                        badge_label = "🏆 Scientific Results Table" if is_res else "📋 Layout Table"
                         caption_val = t.get("caption", "")
 
                         rows = t.get("rows", [])
@@ -259,28 +234,16 @@ def render_analysis_page() -> None:
                         col_count = t.get("col_count") or (len(headers) if isinstance(headers, list) else 0)
 
                         st.markdown(f"##### {badge_label} (Page {t_page}, Table {t_idx})")
-                        if not is_acc and t.get("rejection_reason"):
-                            st.warning(f"Rejected reason: {t.get('rejection_reason')}")
                         if caption_val:
                             st.caption(f"**Caption:** {caption_val}")
                         st.caption(f"Shape: {row_count} rows × {col_count} cols")
 
                         if headers and rows and isinstance(rows, list):
-                            # Disambiguate duplicate headers and align row lengths so PyArrow/DataFrame never crashes
-                            seen_h = {}
-                            safe_headers = []
-                            for h_item in headers:
-                                h_str = str(h_item or "Col")
-                                count = seen_h.get(h_str, 0) + 1
-                                seen_h[h_str] = count
-                                safe_headers.append(h_str if count == 1 else f"{h_str} ({count})")
-                            safe_rows = [
-                                (list(r)[: len(safe_headers)] + [""] * max(0, len(safe_headers) - len(r)))
-                                if isinstance(r, list)
-                                else [str(r)] + [""] * (len(safe_headers) - 1)
+                            norm_rows = [
+                                (r + [""] * max(0, len(headers) - len(r)))[: len(headers)]
                                 for r in rows
                             ]
-                            st.dataframe(pd.DataFrame(safe_rows, columns=safe_headers), use_container_width=True, hide_index=True)
+                            st.dataframe(pd.DataFrame(norm_rows, columns=headers), use_container_width=True, hide_index=True)
                         elif rows and isinstance(rows, list):
                             st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
                     except Exception as t_err:

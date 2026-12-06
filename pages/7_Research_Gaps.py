@@ -9,9 +9,9 @@ import logging
 
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DBManager
-from modules.research_gap import discover_research_gaps
+from researchmind.analysis import discover_research_gaps
+from researchmind.config import get_settings
+from researchmind.db import DBManager
 from ui.components import (
     citation_pill,
     empty_state,
@@ -24,13 +24,9 @@ from ui.components import (
 from ui.theme import inject_custom_css
 
 logger = logging.getLogger("researchlens.ui.gaps")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-st.set_page_config(
-    page_title="Research Gaps | ResearchLens AI",
-    page_icon="🚀",
-    layout="wide",
-)
 inject_custom_css()
 
 
@@ -54,7 +50,7 @@ def main():
     page_header(
         title="Research Gaps & Opportunity Discovery",
         subtitle=f"Synthesizes author-acknowledged limitations, boundary conditions, and recurrent challenges across {active_col_name}",
-        badge_text="Limitation Mining + Thesis Proposals",
+        badge="Limitation Mining + Thesis Proposals",
     )
 
     if not papers:

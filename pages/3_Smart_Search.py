@@ -5,19 +5,20 @@ and Cross-Encoder reranking, featuring transparent score inspection and metadata
 """
 
 import html
+import logging
 import re
-from typing import List
 
 import streamlit as st
 
-from core.config import settings
-from core.logging_config import get_logger
-from core.schemas import SearchResult
-from database.db_manager import DBManager
-from modules.bm25_search import BM25SearchEngine
-from modules.hybrid_search import HybridSearchEngine
-from modules.reranking import CrossEncoderReranker
-from modules.semantic_search import SemanticSearchEngine
+from researchmind.config import get_settings
+from researchmind.db import DBManager
+from researchmind.schemas import SearchResult
+from researchmind.search import (
+    BM25SearchEngine,
+    CrossEncoderReranker,
+    HybridSearchEngine,
+    SemanticSearchEngine,
+)
 from ui.components import (
     citation_pill,
     empty_state,
@@ -27,20 +28,20 @@ from ui.components import (
 )
 from ui.theme import inject_custom_css
 
-logger = get_logger("page.search")
+logger = logging.getLogger("researchmind.ui.search")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-st.set_page_config(page_title="Smart Hybrid Search | ResearchLens AI", page_icon="⚡", layout="wide")
 inject_custom_css()
 
 
 @st.cache_resource
 def get_search_engines():
-    """Initializes and caches search engines in Streamlit."""
-    semantic = SemanticSearchEngine()
-    bm25 = BM25SearchEngine()
+    """Initializes and caches ResearchMind search engines in Streamlit."""
+    semantic = SemanticSearchEngine(db)
+    bm25 = BM25SearchEngine(db)
     reranker = CrossEncoderReranker()
-    hybrid = HybridSearchEngine(semantic_engine=semantic, bm25_engine=bm25, reranker=reranker)
+    hybrid = HybridSearchEngine(semantic_engine=semantic, bm25_engine=bm25, reranker=reranker, db=db)
     return semantic, bm25, reranker, hybrid
 
 
@@ -79,7 +80,7 @@ def main():
     page_header(
         title="Smart Hybrid Search",
         subtitle=f"Multi-stage vector & lexical retrieval with reciprocal rank fusion across {current_collection_name}",
-        badge_text="FAISS + BM25 + RRF + Cross-Encoder",
+        badge="Embeddings + FTS5 + RRF + Rerank",
     )
 
     papers = db.list_papers(current_collection_id)
@@ -121,16 +122,20 @@ def main():
     with st.container(border=True):
         col_q, col_k = st.columns([4, 1])
 
-        # Preset query handler
+        # Preset query handler: update widget key directly when a preset chip is clicked
         preset_query = st.session_state.pop("preset_search_query", "")
-        initial_query = preset_query if preset_query else st.session_state.get("search_query_text", "")
+        if preset_query:
+            st.session_state["search_input_field"] = preset_query
+            st.session_state["search_query_text"] = preset_query
+        elif "search_input_field" not in st.session_state:
+            st.session_state["search_input_field"] = st.session_state.get("search_query_text", "")
 
         query = col_q.text_input(
             "Research Query",
-            value=initial_query,
             placeholder="e.g. self-attention mechanism, clinical entity extraction, or link prediction benchmark",
             key="search_input_field",
         )
+        st.session_state["search_query_text"] = query
         top_k = col_k.number_input("Top Results", min_value=1, max_value=20, value=5, step=1)
 
         col_mode, col_paper, col_sec = st.columns([1.5, 1.5, 1.2])
@@ -206,23 +211,11 @@ def main():
     # -----------------------------------------------------------------------
     # Retrieval Execution
     # -----------------------------------------------------------------------
-    # Auto-ensure BM25 and Semantic indices match current collection chunk count
     if all_chunks:
-        if current_collection_id not in bm25_engine._chunks or len(bm25_engine._chunks[current_collection_id]) != len(all_chunks):
-            bm25_engine.index_chunks(current_collection_id, all_chunks)
-        idx_file = semantic_engine._index_path(current_collection_id)
-        needs_faiss_rebuild = not idx_file.exists()
-        if not needs_faiss_rebuild:
-            try:
-                loaded_idx, loaded_meta = semantic_engine._load_or_create(current_collection_id)
-                if loaded_idx.ntotal != len(all_chunks) or len(loaded_meta) != len(all_chunks):
-                    needs_faiss_rebuild = True
-            except Exception:
-                needs_faiss_rebuild = True
-        if needs_faiss_rebuild:
-            semantic_engine.rebuild_index(current_collection_id, all_chunks)
+        bm25_engine.index_chunks(current_collection_id, all_chunks)
+        semantic_engine.rebuild_index(current_collection_id, all_chunks)
 
-    results: List[SearchResult] = []
+    results: list[SearchResult] = []
     with st.spinner("Retrieving and reranking passages across collection..."):
         if "Cross-Encoder" in selected_mode:
             results = hybrid_engine.search(

@@ -104,7 +104,7 @@ def status_badge(status_type: str, label: Optional[str] = None) -> str:
     if st_lower in ("ready", "verified", "success", "done"):
         cls = "rl-badge-ready"
         icon = "✓"
-        text = label or ("Evidence-Aligned (Lexical)" if "verif" in st_lower else "Ready")
+        text = label or ("Verified" if "verif" in st_lower else "Ready")
     elif st_lower in ("unverified", "warning", "pending"):
         cls = "rl-badge-warning"
         icon = "⚠"

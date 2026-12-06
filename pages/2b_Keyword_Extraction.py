@@ -9,12 +9,13 @@ from typing import Any, Dict, List
 import pandas as pd
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DatabaseManager
-from modules.keyword_extraction import extract_paper_keywords
+from researchmind.analysis import extract_paper_keywords
+from researchmind.config import get_settings
+from researchmind.db import DatabaseManager
 from ui.components import empty_state, keyword_chips, page_header, render_footer, safe_page_render
 from ui.theme import inject_custom_css
 
+settings = get_settings()
 db = DatabaseManager(settings.database_path)
 inject_custom_css()
 

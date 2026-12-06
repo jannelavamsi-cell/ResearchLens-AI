@@ -11,9 +11,9 @@ from typing import Any, Dict, List, Optional
 
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DBManager
-from modules.rag_pipeline import answer_research_question
+from researchmind.config import get_settings
+from researchmind.db import DBManager
+from researchmind.rag import answer_research_question
 from ui.components import (
     banner,
     citation_pill,
@@ -25,13 +25,9 @@ from ui.components import (
 from ui.theme import inject_custom_css
 
 logger = logging.getLogger("researchlens.ui.chat")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-st.set_page_config(
-    page_title="Research Chat Assistant | ResearchLens AI",
-    page_icon="💬",
-    layout="wide",
-)
 inject_custom_css()
 
 
@@ -42,7 +38,7 @@ def confirm_clear_session(session_id: str, col_id: str):
     col_del, col_cancel = st.columns(2)
     with col_del:
         if st.button("Yes, Clear History", type="primary", use_container_width=True):
-            fresh_id = db.create_chat_session(col_id, f"Research Chat {datetime.now().strftime('%H:%M:%S')}")
+            fresh_id = db.create_chat_session(col_id, f"Research Chat {datetime.now().strftime('%H:%M')}")
             st.session_state["active_session_id"] = fresh_id
             st.toast("Chat session reset.", icon="🗑️")
             st.rerun()
@@ -71,16 +67,7 @@ def format_transcript_markdown(session_title: str, collection_name: str, message
         ver = msg.get("verification")
         if ver and isinstance(ver, dict):
             score = ver.get("overall_support_score", 1.0)
-            mode = ver.get("generation_mode", "llm")
-            lines.append(
-                f"> **Evidence Alignment (Lexical):** {int(score * 100)}% | **Mode:** `{mode}`\n"
-            )
-            legend = ver.get("paper_legend")
-            if legend and isinstance(legend, dict):
-                legend_str = ", ".join(
-                    f"Paper {k} = {v}" for k, v in sorted(legend.items(), key=lambda kv: int(kv[0]))
-                )
-                lines.append(f"> **Paper Legend:** {legend_str}\n")
+            lines.append(f"> **Evidence Grounding Score:** {int(score * 100)}%\n")
             unsupported = ver.get("unsupported_claims", [])
             if unsupported:
                 lines.append("> ⚠️ **Flagged Unsupported Statements:**")
@@ -158,10 +145,7 @@ def main():
             sessions = db.list_chat_sessions(active_col_id)
             st.session_state["active_session_id"] = new_id
 
-        sess_options = {
-            f"{s.get('title') or f'Session {idx + 1}'} ({str(s.get('id', ''))[:6]})": s.get("id", "")
-            for idx, s in enumerate(sessions)
-        }
+        sess_options = {s.get("title", f"Session {idx+1}"): s.get("id", "") for idx, s in enumerate(sessions)}
         current_sess_id = st.session_state.get("active_session_id")
         if current_sess_id not in sess_options.values():
             current_sess_id = list(sess_options.values())[0]
@@ -195,7 +179,7 @@ def main():
     page_header(
         title="Grounded Research Assistant",
         subtitle=f"Directly queries {len(papers)} indexed papers in {active_col_name} with inline citations & automated claim verification",
-        badge_text="Grounded RAG",
+        badge="Grounded RAG",
     )
 
     if not papers:
@@ -271,31 +255,21 @@ def main():
                 ver = msg.get("verification")
                 cits = msg.get("citations")
 
-                # Verification score & generation_mode badge
+                # Verification score badge
                 if ver and isinstance(ver, dict):
                     score = ver.get("overall_support_score", 1.0)
                     score_pct = int(score * 100)
                     if score_pct >= 75:
-                        badge_html = status_badge("ready", f"Evidence Alignment (Lexical): {score_pct}%")
+                        badge_html = status_badge("ready", f"Evidence Support: {score_pct}%")
                     elif score_pct >= 40:
-                        badge_html = status_badge("warning", f"Evidence Alignment (Lexical): {score_pct}%")
+                        badge_html = status_badge("warning", f"Evidence Support: {score_pct}%")
                     else:
-                        badge_html = status_badge("danger", f"Evidence Alignment (Lexical): {score_pct}%")
-
-                    if ver.get("generation_mode") == "extractive_fallback":
-                        badge_html += " " + status_badge("warning", "Extractive Fallback (LLM Offline)")
+                        badge_html = status_badge("danger", f"Evidence Support: {score_pct}%")
 
                     st.markdown(
                         f"<div style='margin-top: 0.4rem; margin-bottom: 0.4rem;'>{badge_html}</div>",
                         unsafe_allow_html=True,
                     )
-
-                    legend = ver.get("paper_legend")
-                    if legend and isinstance(legend, dict):
-                        legend_items = " | ".join(
-                            f"**Paper {k}** = {html.escape(str(v))}" for k, v in sorted(legend.items(), key=lambda kv: int(kv[0]))
-                        )
-                        st.caption(f"Paper Legend: {legend_items}")
 
                     unsupported = ver.get("unsupported_claims", [])
                     if unsupported:
@@ -310,10 +284,10 @@ def main():
                 if cits and isinstance(cits, list):
                     with st.expander(f"📚 View {len(cits)} Grounded Citations & Excerpts"):
                         for c_idx, cit in enumerate(cits, 1):
-                            p_title = cit.get("paper_title") or "Unknown Paper"
+                            p_title = cit.get("paper_title", "Unknown Paper")
                             p_num = cit.get("page_number", "?")
-                            s_name = cit.get("section_name") or "General"
-                            snip_txt = cit.get("snippet") or ""
+                            s_name = cit.get("section_name", "General")
+                            snip_txt = cit.get("snippet", "")
                             pill = citation_pill(p_num)
 
                             st.markdown(
@@ -369,28 +343,19 @@ def main():
 
                 st.markdown(rag_result.answer)
 
-                # Support & mode badge
+                # Support badge
                 score_pct = int(rag_result.overall_support_score * 100)
                 if score_pct >= 75:
-                    badge_html = status_badge("ready", f"Evidence Alignment (Lexical): {score_pct}%")
+                    badge_html = status_badge("ready", f"Evidence Support: {score_pct}%")
                 elif score_pct >= 40:
-                    badge_html = status_badge("warning", f"Evidence Alignment (Lexical): {score_pct}%")
+                    badge_html = status_badge("warning", f"Evidence Support: {score_pct}%")
                 else:
-                    badge_html = status_badge("danger", f"Evidence Alignment (Lexical): {score_pct}%")
-
-                if rag_result.generation_mode == "extractive_fallback":
-                    badge_html += " " + status_badge("warning", "Extractive Fallback (LLM Offline)")
+                    badge_html = status_badge("danger", f"Evidence Support: {score_pct}%")
 
                 st.markdown(
                     f"<div style='margin-top: 0.4rem; margin-bottom: 0.4rem;'>{badge_html}</div>",
                     unsafe_allow_html=True,
                 )
-
-                if rag_result.paper_legend:
-                    legend_items = " | ".join(
-                        f"**Paper {k}** = {html.escape(v)}" for k, v in sorted(rag_result.paper_legend.items())
-                    )
-                    st.caption(f"Paper Legend: {legend_items}")
 
                 # Unsupported claims warning
                 unsupported_texts = [
@@ -414,11 +379,11 @@ def main():
                                 f"""
                                 <div style="background: var(--rl-surface); border: 1px solid var(--rl-border); border-radius: 8px; padding: 10px; margin-bottom: 8px;">
                                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                                        <span style="font-weight: 600; font-size: 0.9rem; color: var(--rl-text-primary);">Source #{c_idx}: {html.escape(cit.paper_title or 'Unknown Paper')}</span>
-                                        <div>{pill} <span style="font-size: 0.75rem; color: var(--rl-text-muted); margin-left: 4px;">Section: {html.escape(cit.section_name or 'General')}</span></div>
+                                        <span style="font-weight: 600; font-size: 0.9rem; color: var(--rl-text-primary);">Source #{c_idx}: {html.escape(cit.paper_title)}</span>
+                                        <div>{pill} <span style="font-size: 0.75rem; color: var(--rl-text-muted); margin-left: 4px;">Section: {html.escape(cit.section_name)}</span></div>
                                     </div>
                                     <div class="rl-evidence-quote" style="margin: 0; font-size: 0.88rem;">
-                                        "{html.escape(cit.snippet or '')}"
+                                        "{html.escape(cit.snippet)}"
                                     </div>
                                 </div>
                                 """,
@@ -435,8 +400,6 @@ def main():
                         "overall_support_score": rag_result.overall_support_score,
                         "unsupported_claims": unsupported_texts,
                         "claims": [v.model_dump() for v in rag_result.verifications],
-                        "generation_mode": rag_result.generation_mode,
-                        "paper_legend": {str(k): v for k, v in rag_result.paper_legend.items()},
                     },
                 )
 

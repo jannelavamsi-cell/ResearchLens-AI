@@ -1,23 +1,21 @@
 """
 ResearchLens AI - Intelligent Research-Paper Analysis & Comparative Literature Review System.
-Main Streamlit application entry point and structured navigation shell.
+Main Streamlit application entry point powered by the ResearchMind backend.
 """
 
-import sqlite3
+import logging
 
 import streamlit as st
 
-from core.config import settings
-from core.llm import get_llm_client
-from core.logging_config import setup_logging
-from database.db_manager import DBManager
+from researchmind.config import get_settings
+from researchmind.db import DBManager
+from researchmind.gemini import get_llm_client
 from ui.theme import inject_custom_css
 
-# Initialize system logging and relational database
-setup_logging()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-# Page configuration
 st.set_page_config(
     page_title="ResearchLens AI",
     page_icon="🔬",
@@ -35,7 +33,8 @@ if not collections:
     db.create_collection("Default Workspace", "Initial research collection")
     collections = db.list_collections()
 
-if "active_collection_id" not in st.session_state:
+col_ids = [c.get("id", "") for c in collections]
+if "active_collection_id" not in st.session_state or st.session_state["active_collection_id"] not in col_ids:
     st.session_state["active_collection_id"] = collections[0].get("id", "")
     st.session_state["active_collection_name"] = collections[0].get("name", "Default Workspace")
 
@@ -90,13 +89,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    # Active Collection Selector (apply any pending programmatic workspace switch before widget creation)
     col_names = [c.get("name", "Default Workspace") for c in collections]
-    pending_ws = st.session_state.pop("_pending_col_name", None)
-    if pending_ws and pending_ws in col_names:
-        st.session_state["app_active_col_select"] = pending_ws
-        st.session_state["active_collection_name"] = pending_ws
-
     current_col_name = st.session_state.get("active_collection_name", col_names[0])
     selected_idx = col_names.index(current_col_name) if current_col_name in col_names else 0
 
@@ -107,42 +100,31 @@ with st.sidebar:
         key="app_active_col_select",
     )
 
-    # Sync selection to session state
     for c in collections:
         if c.get("name") == selected_col:
             st.session_state["active_collection_id"] = c.get("id", "")
             st.session_state["active_collection_name"] = c.get("name", selected_col)
             break
 
-    # Quick Collection Creator Expander
     with st.expander("➕ New Workspace", expanded=False):
-        with st.form("nav_new_col_form", clear_on_submit=True):
-            new_name = st.text_input("Workspace Name", key="nav_new_col_name")
-            new_desc = st.text_input("Description", key="nav_new_col_desc")
-            submitted_ws = st.form_submit_button("Create Workspace", use_container_width=True)
-        if submitted_ws:
+        new_name = st.text_input("Workspace Name", key="nav_new_col_name")
+        new_desc = st.text_input("Description", key="nav_new_col_desc")
+        if st.button("Create Workspace", use_container_width=True, key="nav_btn_new_col"):
             clean_name = new_name.strip()
             if not clean_name:
                 st.warning("Please enter a workspace name.")
-            elif any(c.get("name", "").strip().lower() == clean_name.lower() for c in collections):
-                existing_col = next(
-                    c for c in collections if c.get("name", "").strip().lower() == clean_name.lower()
-                )
-                st.session_state["active_collection_id"] = existing_col["id"]
-                st.session_state["active_collection_name"] = existing_col["name"]
-                st.session_state["_pending_col_name"] = existing_col["name"]
-                st.warning(f"Workspace '{clean_name}' already exists — switched to it.")
+            elif db.collection_exists(clean_name):
+                existing_id = db.create_collection(clean_name, new_desc.strip())
+                st.session_state["active_collection_id"] = existing_id
+                st.session_state["active_collection_name"] = clean_name
+                st.info(f"Workspace '{clean_name}' already exists — switched to it.")
                 st.rerun()
             else:
-                try:
-                    new_id = db.create_collection(clean_name, new_desc.strip())
-                    st.session_state["active_collection_id"] = new_id
-                    st.session_state["active_collection_name"] = clean_name
-                    st.session_state["_pending_col_name"] = clean_name
-                    st.success(f"Created '{clean_name}'")
-                    st.rerun()
-                except sqlite3.IntegrityError:
-                    st.warning(f"Workspace '{clean_name}' already exists.")
+                new_id = db.create_collection(clean_name, new_desc.strip())
+                st.session_state["active_collection_id"] = new_id
+                st.session_state["active_collection_name"] = clean_name
+                st.success(f"Created '{clean_name}'")
+                st.rerun()
 
 # ---------------------------------------------------------------------------
 # Run Routed Page
@@ -154,28 +136,19 @@ pg.run()
 # Sidebar Bottom: System Health & Version
 # ---------------------------------------------------------------------------
 
-
-@st.cache_data(ttl=120, show_spinner=False)
-def _cached_sidebar_llm_health(_provider: str, _model: str) -> dict:
-    return get_llm_client().health_check()
-
-
 with st.sidebar:
     st.markdown("---")
-    active_model_tag = (
-        settings.gemini_model
-        if settings.llm_provider == "gemini"
-        else (settings.ollama_model if settings.llm_provider == "ollama" else settings.openai_model)
-    )
-    health = _cached_sidebar_llm_health(settings.llm_provider, active_model_tag)
+    settings = get_settings()
+    llm = get_llm_client(settings)
+    health = llm.health_check(live=False)
     h_status = health.get("status", "error")
-    h_model = health.get("model", "Active")
+    h_model = health.get("model", settings.chat_model)
 
     if h_status == "healthy":
         st.markdown(f"🟢 **{settings.llm_provider.upper()} Connected**  \n`{h_model}`")
     elif h_status in ("warning", "unconfigured"):
-        st.markdown(f"🟡 **{settings.llm_provider.upper()} Notice**  \n`{health.get('message', 'Checking...')}`")
+        st.markdown(f"🟡 **{settings.llm_provider.upper()} Offline / Key Missing**  \n`Offline mode`")
     else:
-        st.markdown(f"🔴 **{settings.llm_provider.upper()} Offline**  \n`{health.get('message', 'Error')}`")
+        st.markdown(f"🔴 **{settings.llm_provider.upper()} Error**  \n`{health.get('message', 'Error')}`")
 
-    st.caption("ResearchLens AI v1.1 • AI-SaaS Edition")
+    st.caption("ResearchLens AI v1.2 • ResearchMind Backend")

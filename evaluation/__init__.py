@@ -1,3 +1,0 @@
-"""
-ResearchLens AI Evaluation Harness.
-"""

@@ -10,12 +10,12 @@ from typing import List, Optional
 
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DBManager
-from modules.literature_review import (
+from researchmind.analysis import (
     review_to_markdown,
     synthesize_literature_review,
 )
+from researchmind.config import get_settings
+from researchmind.db import DBManager
 from ui.components import (
     banner,
     empty_state,
@@ -25,13 +25,9 @@ from ui.components import (
 from ui.theme import inject_custom_css
 
 logger = logging.getLogger("researchlens.ui.lit_review")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-st.set_page_config(
-    page_title="Literature Review | ResearchLens AI",
-    page_icon="📖",
-    layout="wide",
-)
 inject_custom_css()
 
 
@@ -55,7 +51,7 @@ def main():
     page_header(
         title="Academic Literature Review Draft",
         subtitle=f"Automated thematic clustering and synthesis with verifiable citations across {active_col_name}",
-        badge_text="Thematic Clustering + Multi-Style Citations",
+        badge="Thematic Clustering + Multi-Style Citations",
     )
 
     if not papers:
@@ -102,15 +98,14 @@ def main():
     # -----------------------------------------------------------------------
     banner(
         alert_type="warning",
-        title="DRAFT: Verify Against the Source — Mandatory Academic Notice",
-        message="DRAFT: verify against the source. This literature review is an AI-synthesized draft intended for exploratory outlining. Researchers and authors must independently verify all cited claims, statistical findings, and bibliographic entries against original publication PDFs before submission or publication.",
+        title="Mandatory Academic & Peer-Review Notice",
+        message="This literature review is an AI-synthesized draft intended for exploratory outlining. Researchers and authors must independently verify all cited claims, statistical findings, and bibliographic entries against original publication PDFs before submission or publication.",
     )
 
     # -----------------------------------------------------------------------
     # Review Synthesis State & Execution
     # -----------------------------------------------------------------------
-    scope_tag = "_".join(sorted(selected_pids)) if selected_pids else f"all_{len(papers)}"
-    review_cache_key = f"lit_review_{active_col_id}_{ref_style}_{scope_tag}"
+    review_cache_key = f"lit_review_{active_col_id}_{ref_style}_{len(selected_pids) if selected_pids else len(papers)}"
 
     if generate_btn or review_cache_key not in st.session_state:
         with st.status("Synthesizing comprehensive academic literature review...", expanded=True) as status:

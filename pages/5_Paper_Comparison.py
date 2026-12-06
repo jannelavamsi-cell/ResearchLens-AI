@@ -9,16 +9,16 @@ import logging
 
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DBManager
-from modules.paper_comparison import (
+from researchmind.analysis import (
+    FIELD_DESCRIPTIONS,
     build_comparison_matrix,
     check_comparability,
     generate_comparison_narrative,
     matrix_to_dataframe,
     matrix_to_markdown,
 )
-from modules.research_extraction import FIELD_DESCRIPTIONS
+from researchmind.config import get_settings
+from researchmind.db import DBManager
 from ui.components import (
     banner,
     citation_pill,
@@ -30,13 +30,9 @@ from ui.components import (
 from ui.theme import inject_custom_css
 
 logger = logging.getLogger("researchlens.ui.comparison")
+settings = get_settings()
 db = DBManager(settings.database_path)
 
-st.set_page_config(
-    page_title="Paper Comparison | ResearchLens AI",
-    page_icon="⚖️",
-    layout="wide",
-)
 inject_custom_css()
 
 
@@ -60,7 +56,7 @@ def main():
     page_header(
         title="Cross-Paper Comparative Analysis",
         subtitle=f"Side-by-side benchmarking and component contrast across literature in {active_col_name}",
-        badge_text="Grounded Matrix + Comparability Guard",
+        badge="Grounded Matrix + Comparability Guard",
     )
 
     if len(papers) < 2:
@@ -184,10 +180,10 @@ def main():
                             f"""
                             <div style="background: var(--rl-surface); border: 1px solid var(--rl-border); border-radius: 8px; padding: 12px; margin-bottom: 8px;">
                                 <div style="font-weight: 600; font-size: 0.95rem; color: var(--rl-primary); margin-bottom: 4px;">
-                                    {html.escape(p.get('title') or 'Untitled Paper')}
+                                    {html.escape(p.get('title', 'Untitled Paper'))}
                                 </div>
                                 <div style="font-size: 0.75rem; color: var(--rl-text-muted); margin-bottom: 8px;">
-                                    {html.escape(p.get('authors') or 'Not found')} ({p.get('year') or 'N/A'})
+                                    {html.escape(p.get('authors', 'Unknown'))} ({p.get('year', 'N/A')})
                                 </div>
                             </div>
                             """,
@@ -210,29 +206,28 @@ def main():
         st.markdown("#### Synthesized Comparative Literature Narrative")
         st.caption("Multi-perspective, grounded technical comparison highlighting trade-offs and methodological differences.")
 
-        narrative_key = f"comparison_narrative_{active_col_id}_{'_'.join(sorted(selected_pids))}"
-        if narrative_key not in st.session_state:
-            st.session_state[narrative_key] = ""
+        if "comparison_narrative" not in st.session_state:
+            st.session_state.comparison_narrative = ""
 
         narr_col1, narr_col2 = st.columns([1.5, 3])
         with narr_col1:
             synth_btn = st.button("✨ Synthesize Comparative Narrative", type="primary", use_container_width=True)
 
-        if synth_btn or not st.session_state[narrative_key]:
+        if synth_btn or not st.session_state.comparison_narrative:
             with st.spinner("Analyzing comparative dimensions and synthesizing narrative..."):
-                st.session_state[narrative_key] = generate_comparison_narrative(matrix, warning)
+                st.session_state.comparison_narrative = generate_comparison_narrative(matrix, warning)
 
         st.markdown(
             f"""
             <div style="background: var(--rl-surface); border: 1px solid var(--rl-border); border-radius: 12px; padding: 1.5rem; margin-top: 1rem; line-height: 1.7;">
-                {st.session_state[narrative_key]}
+                {st.session_state.comparison_narrative}
             </div>
             """,
             unsafe_allow_html=True,
         )
 
         st.markdown("<div style='margin-top: 1rem;'></div>", unsafe_allow_html=True)
-        full_md = matrix_to_markdown(matrix, warning, st.session_state[narrative_key])
+        full_md = matrix_to_markdown(matrix, warning, st.session_state.comparison_narrative)
         st.download_button(
             label="📥 Download Full Comparative Study (Markdown)",
             data=full_md.encode("utf-8"),

@@ -4,7 +4,6 @@ Supports multi-file PDF upload, SHA-256 deduplication, two-column parsing,
 section detection, chunking, metadata extraction, and collection management with confirmation dialogs.
 """
 
-import hashlib
 import json
 import logging
 from pathlib import Path
@@ -12,15 +11,9 @@ from typing import Tuple
 
 import streamlit as st
 
-from core.config import settings
-from database.db_manager import DBManager
-from modules.chunking import SectionAwareChunker
-from modules.hybrid_search import invalidate_collection_indexes
-from modules.keyword_extraction import extract_paper_keywords
-from modules.metadata_extraction import MetadataExtractor
-from modules.pdf_processor import PDFProcessor
-from modules.results_tables import normalize_table_dict
-from modules.section_detection import detect_sections_from_pages
+from researchmind.config import get_settings
+from researchmind.db import DBManager
+from researchmind.ingest import process_single_pdf as rm_process_single_pdf
 from ui.components import (
     banner,
     empty_state,
@@ -32,105 +25,14 @@ from ui.components import (
 from ui.theme import inject_custom_css
 
 logger = logging.getLogger("researchlens.ui.upload")
+settings = get_settings()
 db = DBManager(settings.database_path)
 inject_custom_css()
 
 
-# ---------------------------------------------------------------------------
-# Ingestion Routine with Granular Multi-Stage Feedback
-# ---------------------------------------------------------------------------
-
 def process_single_pdf(file_bytes: bytes, filename: str, collection_id: str) -> Tuple[bool, str]:
-    """Processes a single PDF file through the document ingestion pipeline."""
-    # Stage 1: Validate & Compute SHA-256
-    file_hash = hashlib.sha256(file_bytes).hexdigest()
-    existing = db.get_paper_by_hash(collection_id, file_hash)
-    if existing:
-        return False, f"Paper '{filename}' already exists in this workspace (Duplicate SHA-256)."
-
-    # Save to disk
-    save_dir = Path(settings.upload_dir) / collection_id
-    save_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = save_dir / f"{file_hash[:12]}_{filename}"
-
-    with open(dest_path, "wb") as f:
-        f.write(file_bytes)
-
-    # Register in DB as processing
-    paper_id = db.insert_paper(
-        collection_id=collection_id,
-        file_hash=file_hash,
-        filename=filename,
-        file_path=str(dest_path),
-        title=filename,
-    )
-    db.update_paper_status(paper_id, "processing", "Extracting text and layout...")
-
-    try:
-        # Stage 2: Extract text and layout
-        processor = PDFProcessor(enable_ocr=True)
-        pages, tables, scan_report = processor.process_pdf(str(dest_path))
-
-        if not pages:
-            db.update_paper_status(paper_id, "failed", "No extractable text found in PDF.")
-            return False, f"Failed to extract text from '{filename}'."
-
-        db.insert_pages(paper_id, pages)
-
-        # Stage 3: Normalize and insert results tables
-        for tab in tables:
-            norm_tab = normalize_table_dict(tab)
-            db.insert_results_table(
-                paper_id=paper_id,
-                page_number=norm_tab.get("page_number", 1),
-                table_index=norm_tab.get("table_index", 1),
-                table_json=json.dumps(norm_tab),
-            )
-
-        # Stage 4: Detect academic sections
-        page_tuples = [(p.page_number, p.text) for p in pages]
-        sections = detect_sections_from_pages(page_tuples)
-
-        # Stage 5: Section-aware chunking
-        chunker = SectionAwareChunker(
-            chunk_size_tokens=settings.chunk_size_tokens,
-            chunk_overlap_tokens=settings.chunk_overlap_tokens,
-            exclude_references=True,
-        )
-        chunks = chunker.chunk_paper(paper_id, pages, sections)
-        db.insert_chunks(chunks)
-
-        # Stage 6: Metadata extraction
-        extractor = MetadataExtractor(enable_online_enrichment=False)
-        metadata = extractor.extract_metadata(str(dest_path))
-
-        db.update_paper_metadata(
-            paper_id=paper_id,
-            title=metadata.title,
-            authors=metadata.authors,
-            year=metadata.year,
-            venue=metadata.venue,
-            doi=metadata.doi,
-            n_pages=len(pages),
-            metadata_json={"scan_report": scan_report},
-        )
-
-        db.update_paper_status(paper_id, "ready", f"Successfully indexed {len(chunks)} chunks.")
-        try:
-            extract_paper_keywords(paper_id, db=db, top_n=15)
-        except Exception as kw_err:
-            logger.warning(f"Keyword extraction skipped for '{filename}': {kw_err}")
-        try:
-            invalidate_collection_indexes(collection_id, db)
-        except Exception as idx_err:
-            logger.warning(f"Index refresh warning for '{filename}': {idx_err}")
-        logger.info(f"Successfully processed paper '{filename}' (ID: {paper_id})")
-        return True, f"Successfully processed '{filename}' ({len(pages)} pages, {len(chunks)} chunks)."
-
-    except Exception as e:
-        logger.error(f"Error processing '{filename}': {e}", exc_info=True)
-        db.update_paper_status(paper_id, "failed", str(e))
-        return False, f"Error processing '{filename}': {str(e)}"
+    """Delegate document ingestion to the ResearchMind backend pipeline."""
+    return rm_process_single_pdf(file_bytes, filename, collection_id, db=db, cfg=settings)
 
 
 # ---------------------------------------------------------------------------
@@ -170,24 +72,11 @@ def dialog_delete_collection(col_id: str, col_name: str) -> None:
             st.rerun()
     with col_d:
         if st.button("Delete Workspace", type="primary", use_container_width=True, key="confirm_col_del"):
-            if col_id:
-                db.delete_collection(col_id)
-                for idx_ext in (".faiss", ".meta.json", ".info.json"):
-                    idx_p = Path(settings.index_dir) / f"{col_id}{idx_ext}"
-                    if idx_p.exists():
-                        try:
-                            idx_p.unlink()
-                        except Exception:
-                            pass
+            db.delete_collection(col_id)
             all_cols = db.list_collections()
             if all_cols:
                 st.session_state["active_collection_id"] = all_cols[0]["id"]
                 st.session_state["active_collection_name"] = all_cols[0]["name"]
-                st.session_state["_pending_col_name"] = all_cols[0]["name"]
-            else:
-                st.session_state.pop("active_collection_id", None)
-                st.session_state.pop("active_collection_name", None)
-                st.session_state.pop("_pending_col_name", None)
             st.toast(f"Workspace '{col_name}' deleted.", icon="🗑️")
             st.rerun()
 
@@ -293,11 +182,11 @@ def render_upload_page() -> None:
         for p in papers:
             pid = p.get("id", "")
             title = p.get("title") or p.get("filename", "Untitled Paper")
-            authors = p.get("authors") or "Not found"
-            year = p.get("year") or "Not found"
+            authors = p.get("authors") or "Authors not detected"
+            year = p.get("year") or "Year unknown"
             pages = p.get("n_pages", 0)
             status = p.get("status", "ready")
-            doi = p.get("doi") or "Not found"
+            doi = p.get("doi") or "No DOI"
 
             with st.container(border=True):
                 col_meta, col_status, col_actions = st.columns([3, 1, 1])
