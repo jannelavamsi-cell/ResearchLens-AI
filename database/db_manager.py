@@ -18,7 +18,7 @@ from core.schemas import ExtractedField, PageSchema
 logger = get_logger("db_manager")
 
 
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 
 class DBManager:
@@ -119,6 +119,37 @@ class DBManager:
                 (2, "Defensive filtering, taxonomy classification, and results normalisation"),
             )
             logger.info("Migration 2 successfully applied.")
+
+        if current_v < 3:
+            logger.info("Applying Migration 3: Stable paper numbers & extraction mode/note columns")
+            p_cols = {r[1] for r in conn.execute("PRAGMA table_info(papers)").fetchall()}
+            if "paper_number" not in p_cols:
+                conn.execute("ALTER TABLE papers ADD COLUMN paper_number INTEGER")
+
+            # Backfill stable 1-indexed paper_number per collection in upload order
+            col_rows = conn.execute("SELECT DISTINCT collection_id FROM papers").fetchall()
+            for (cid,) in col_rows:
+                p_rows = conn.execute(
+                    "SELECT id, paper_number FROM papers WHERE collection_id = ? ORDER BY created_at ASC, rowid ASC",
+                    (cid,),
+                ).fetchall()
+                next_num = max([r[1] for r in p_rows if r[1] is not None] or [0]) + 1
+                for r in p_rows:
+                    if r[1] is None:
+                        conn.execute("UPDATE papers SET paper_number = ? WHERE id = ?", (next_num, r[0]))
+                        next_num += 1
+
+            e_cols = {r[1] for r in conn.execute("PRAGMA table_info(extractions)").fetchall()}
+            if "generation_mode" not in e_cols:
+                conn.execute("ALTER TABLE extractions ADD COLUMN generation_mode TEXT DEFAULT 'llm'")
+            if "verification_note" not in e_cols:
+                conn.execute("ALTER TABLE extractions ADD COLUMN verification_note TEXT")
+
+            conn.execute(
+                "INSERT INTO schema_version (version, description) VALUES (?, ?)",
+                (3, "Stable paper numbers per collection and extraction generation_mode/verification_note"),
+            )
+            logger.info("Migration 3 successfully applied.")
 
     def get_schema_version(self) -> int:
         """Returns the current applied database schema version number."""
@@ -310,13 +341,18 @@ class DBManager:
         title: Optional[str] = None,
         n_pages: int = 0,
     ) -> str:
-        """Registers a newly uploaded research paper in queued status."""
+        """Registers a newly uploaded research paper in queued status with a stable collection paper_number."""
         paper_id = str(uuid.uuid4())
         with self.get_connection() as conn:
+            cur = conn.execute(
+                "SELECT COALESCE(MAX(paper_number), 0) FROM papers WHERE collection_id = ?",
+                (collection_id,),
+            )
+            next_paper_num = int(cur.fetchone()[0]) + 1
             conn.execute(
                 """
-                INSERT INTO papers (id, collection_id, file_hash, filename, file_path, title, n_pages, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')
+                INSERT INTO papers (id, collection_id, file_hash, filename, file_path, title, n_pages, paper_number, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')
                 """,
                 (
                     paper_id,
@@ -326,10 +362,31 @@ class DBManager:
                     file_path,
                     title or filename,
                     n_pages,
+                    next_paper_num,
                 ),
             )
-        logger.info(f"Registered paper '{filename}' (ID: {paper_id}) in collection {collection_id}")
+        logger.info(f"Registered paper '{filename}' (ID: {paper_id}, Paper #{next_paper_num}) in collection {collection_id}")
         return paper_id
+
+    def get_collection_paper_numbers(self, collection_id: str) -> Dict[str, int]:
+        """Returns a stable mapping {paper_id: paper_number} for all papers in a collection."""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT id, paper_number FROM papers WHERE collection_id = ? ORDER BY COALESCE(paper_number, 999999) ASC, created_at ASC, rowid ASC",
+                (collection_id,),
+            ).fetchall()
+            mapping: Dict[str, int] = {}
+            used = {r["paper_number"] for r in rows if r["paper_number"] is not None}
+            next_fallback = 1
+            for r in rows:
+                pnum = r["paper_number"]
+                if pnum is None:
+                    while next_fallback in used:
+                        next_fallback += 1
+                    pnum = next_fallback
+                    used.add(pnum)
+                mapping[r["id"]] = int(pnum)
+            return mapping
 
     def get_paper_by_hash(self, collection_id: str, file_hash: str) -> Optional[Dict[str, Any]]:
         """Checks if a paper with identical hash already exists in the given collection."""
@@ -396,11 +453,43 @@ class DBManager:
                 (title, authors, year, venue, doi, n_pages, meta_str, paper_id),
             )
 
-    def delete_paper(self, paper_id: str) -> bool:
-        """Deletes a paper and automatically cascades removal of pages, chunks, extractions."""
+    def delete_paper(
+        self,
+        paper_id: str,
+        index_dir: Optional[str] = None,
+        invalidate_indexes: bool = True,
+    ) -> bool:
+        """
+        Deletes a paper and cascades removal of pages, chunks, extractions, tables, and keywords,
+        then rebuilds/invalidates collection search indexes (FAISS + BM25) so deleted chunks
+        never remain searchable.
+        """
+        paper = self.get_paper(paper_id)
+        collection_id = paper.get("collection_id") if paper else None
+
         with self.get_connection() as conn:
             cursor = conn.execute("DELETE FROM papers WHERE id = ?", (paper_id,))
-            return cursor.rowcount > 0
+            deleted = cursor.rowcount > 0
+
+        if deleted and invalidate_indexes and collection_id:
+            try:
+                from core.config import settings
+                from modules.hybrid_search import invalidate_collection_indexes
+
+                resolved_idx_dir = index_dir
+                if resolved_idx_dir is None:
+                    if Path(self.db_path).resolve() == Path(settings.database_path).resolve():
+                        resolved_idx_dir = settings.index_dir
+
+                invalidate_collection_indexes(
+                    collection_id=collection_id,
+                    db=self,
+                    index_dir=resolved_idx_dir,
+                )
+            except Exception as err:
+                logger.warning(f"Index invalidation after deleting paper {paper_id} failed: {err}")
+
+        return deleted
 
     # -----------------------------------------------------------------------
     # Pages Operations
@@ -503,8 +592,8 @@ class DBManager:
             conn.execute(
                 """
                 INSERT INTO extractions
-                (id, paper_id, field_name, value, evidence_quote, page_number, confidence, source_section, verified, user_override)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, paper_id, field_name, value, evidence_quote, page_number, confidence, source_section, verified, user_override, generation_mode, verification_note)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(paper_id, field_name) DO UPDATE SET
                     value = excluded.value,
                     evidence_quote = excluded.evidence_quote,
@@ -512,7 +601,9 @@ class DBManager:
                     confidence = excluded.confidence,
                     source_section = excluded.source_section,
                     verified = excluded.verified,
-                    user_override = excluded.user_override
+                    user_override = excluded.user_override,
+                    generation_mode = excluded.generation_mode,
+                    verification_note = excluded.verification_note
                 WHERE extractions.user_override = 0 OR excluded.user_override = 1
                 """,
                 (
@@ -526,6 +617,8 @@ class DBManager:
                     extraction.source_section,
                     1 if extraction.verified else 0,
                     1 if extraction.user_override else 0,
+                    extraction.generation_mode,
+                    extraction.verification_note,
                 ),
             )
 

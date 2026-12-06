@@ -71,7 +71,16 @@ def format_transcript_markdown(session_title: str, collection_name: str, message
         ver = msg.get("verification")
         if ver and isinstance(ver, dict):
             score = ver.get("overall_support_score", 1.0)
-            lines.append(f"> **Evidence Grounding Score:** {int(score * 100)}%\n")
+            mode = ver.get("generation_mode", "llm")
+            lines.append(
+                f"> **Evidence Alignment (Lexical):** {int(score * 100)}% | **Mode:** `{mode}`\n"
+            )
+            legend = ver.get("paper_legend")
+            if legend and isinstance(legend, dict):
+                legend_str = ", ".join(
+                    f"Paper {k} = {v}" for k, v in sorted(legend.items(), key=lambda kv: int(kv[0]))
+                )
+                lines.append(f"> **Paper Legend:** {legend_str}\n")
             unsupported = ver.get("unsupported_claims", [])
             if unsupported:
                 lines.append("> ⚠️ **Flagged Unsupported Statements:**")
@@ -259,21 +268,31 @@ def main():
                 ver = msg.get("verification")
                 cits = msg.get("citations")
 
-                # Verification score badge
+                # Verification score & generation_mode badge
                 if ver and isinstance(ver, dict):
                     score = ver.get("overall_support_score", 1.0)
                     score_pct = int(score * 100)
                     if score_pct >= 75:
-                        badge_html = status_badge("ready", f"Evidence Support: {score_pct}%")
+                        badge_html = status_badge("ready", f"Evidence Alignment (Lexical): {score_pct}%")
                     elif score_pct >= 40:
-                        badge_html = status_badge("warning", f"Evidence Support: {score_pct}%")
+                        badge_html = status_badge("warning", f"Evidence Alignment (Lexical): {score_pct}%")
                     else:
-                        badge_html = status_badge("danger", f"Evidence Support: {score_pct}%")
+                        badge_html = status_badge("danger", f"Evidence Alignment (Lexical): {score_pct}%")
+
+                    if ver.get("generation_mode") == "extractive_fallback":
+                        badge_html += " " + status_badge("warning", "Extractive Fallback (LLM Offline)")
 
                     st.markdown(
                         f"<div style='margin-top: 0.4rem; margin-bottom: 0.4rem;'>{badge_html}</div>",
                         unsafe_allow_html=True,
                     )
+
+                    legend = ver.get("paper_legend")
+                    if legend and isinstance(legend, dict):
+                        legend_items = " | ".join(
+                            f"**Paper {k}** = {html.escape(str(v))}" for k, v in sorted(legend.items(), key=lambda kv: int(kv[0]))
+                        )
+                        st.caption(f"Paper Legend: {legend_items}")
 
                     unsupported = ver.get("unsupported_claims", [])
                     if unsupported:
@@ -347,19 +366,28 @@ def main():
 
                 st.markdown(rag_result.answer)
 
-                # Support badge
+                # Support & mode badge
                 score_pct = int(rag_result.overall_support_score * 100)
                 if score_pct >= 75:
-                    badge_html = status_badge("ready", f"Evidence Support: {score_pct}%")
+                    badge_html = status_badge("ready", f"Evidence Alignment (Lexical): {score_pct}%")
                 elif score_pct >= 40:
-                    badge_html = status_badge("warning", f"Evidence Support: {score_pct}%")
+                    badge_html = status_badge("warning", f"Evidence Alignment (Lexical): {score_pct}%")
                 else:
-                    badge_html = status_badge("danger", f"Evidence Support: {score_pct}%")
+                    badge_html = status_badge("danger", f"Evidence Alignment (Lexical): {score_pct}%")
+
+                if rag_result.generation_mode == "extractive_fallback":
+                    badge_html += " " + status_badge("warning", "Extractive Fallback (LLM Offline)")
 
                 st.markdown(
                     f"<div style='margin-top: 0.4rem; margin-bottom: 0.4rem;'>{badge_html}</div>",
                     unsafe_allow_html=True,
                 )
+
+                if rag_result.paper_legend:
+                    legend_items = " | ".join(
+                        f"**Paper {k}** = {html.escape(v)}" for k, v in sorted(rag_result.paper_legend.items())
+                    )
+                    st.caption(f"Paper Legend: {legend_items}")
 
                 # Unsupported claims warning
                 unsupported_texts = [
@@ -404,6 +432,8 @@ def main():
                         "overall_support_score": rag_result.overall_support_score,
                         "unsupported_claims": unsupported_texts,
                         "claims": [v.model_dump() for v in rag_result.verifications],
+                        "generation_mode": rag_result.generation_mode,
+                        "paper_legend": {str(k): v for k, v in rag_result.paper_legend.items()},
                     },
                 )
 

@@ -4,6 +4,7 @@ Manages disk-persisted IndexFlatIP indices per collection with incremental index
 """
 
 import json
+import weakref
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -16,6 +17,8 @@ from modules.embeddings import EmbeddingEngine
 
 logger = get_logger("semantic_search")
 
+_ACTIVE_SEMANTIC_ENGINES: "weakref.WeakSet[SemanticSearchEngine]" = weakref.WeakSet()
+
 
 class SemanticSearchEngine:
     """Manages FAISS inner product indices and vector retrieval per collection."""
@@ -26,6 +29,12 @@ class SemanticSearchEngine:
         self.embedder = EmbeddingEngine()
         self._indices: Dict[str, faiss.Index] = {}
         self._metadata: Dict[str, List[Dict[str, Any]]] = {}
+        _ACTIVE_SEMANTIC_ENGINES.add(self)
+
+    def invalidate_collection(self, collection_id: str) -> None:
+        """Clears cached FAISS index and metadata for a collection so disk state is reloaded."""
+        self._indices.pop(collection_id, None)
+        self._metadata.pop(collection_id, None)
 
     def _index_path(self, collection_id: str) -> Path:
         return self.index_dir / f"{collection_id}.faiss"
@@ -88,7 +97,7 @@ class SemanticSearchEngine:
         """Completely rebuilds the FAISS index for a collection from scratch."""
         dim = 384
         index = faiss.IndexFlatIP(dim)
-        meta = []
+        meta: List[Dict[str, Any]] = []
 
         if all_chunks:
             texts = [c["text"] for c in all_chunks]
@@ -99,6 +108,9 @@ class SemanticSearchEngine:
         self._indices[collection_id] = index
         self._metadata[collection_id] = meta
         self._save(collection_id)
+        for eng in list(_ACTIVE_SEMANTIC_ENGINES):
+            if eng is not self and eng.index_dir.resolve() == self.index_dir.resolve():
+                eng.invalidate_collection(collection_id)
         logger.info(f"Rebuilt FAISS index for {collection_id} with {len(all_chunks)} chunks.")
 
     def search(
@@ -114,13 +126,23 @@ class SemanticSearchEngine:
         Returns top_k SearchResult objects with dense_score.
         """
         index, meta = self._load_or_create(collection_id)
-        if index.ntotal == 0 or not meta:
+        if index.ntotal != len(meta):
             from database.db_manager import DatabaseManager
             db = DatabaseManager()
-            all_chunks = db.get_all_chunks(collection_id)
-            if all_chunks:
-                self.index_chunks(collection_id, all_chunks)
-                index, meta = self._load_or_create(collection_id)
+            self.rebuild_index(collection_id, db.get_all_chunks(collection_id))
+            index, meta = self._load_or_create(collection_id)
+
+        if index.ntotal == 0 or not meta:
+            idx_file = self._index_path(collection_id)
+            if not idx_file.exists():
+                from database.db_manager import DatabaseManager
+                db = DatabaseManager()
+                all_chunks = db.get_all_chunks(collection_id)
+                if all_chunks:
+                    self.rebuild_index(collection_id, all_chunks)
+                    index, meta = self._load_or_create(collection_id)
+                else:
+                    return []
             else:
                 return []
 

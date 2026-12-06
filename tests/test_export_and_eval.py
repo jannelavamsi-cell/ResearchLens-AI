@@ -114,7 +114,7 @@ def test_evaluation_suite_run():
         out_path = tmp.name
 
     try:
-        results = run_evaluation_suite(output_path=out_path)
+        results = run_evaluation_suite(output_path=out_path, allow_fallback=True)
         assert "retrieval" in results
         assert "extraction" in results
         assert "rag" in results

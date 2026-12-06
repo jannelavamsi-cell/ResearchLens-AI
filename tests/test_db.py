@@ -174,8 +174,9 @@ def test_schema_version_and_migrations(temp_db):
     with temp_db.get_connection() as conn:
         temp_db._run_migrations(conn)
 
-    # Verify migration applied up to version 2
-    assert temp_db.get_schema_version() == 2
+    # Verify migration applied up to current version (3)
+    from database.db_manager import CURRENT_SCHEMA_VERSION
+    assert temp_db.get_schema_version() == CURRENT_SCHEMA_VERSION
     tables = temp_db.get_results_tables(pid)
     assert len(tables) == 1
     migrated_data = json.loads(tables[0]["table_json"])

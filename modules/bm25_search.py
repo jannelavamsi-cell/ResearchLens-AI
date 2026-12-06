@@ -4,6 +4,7 @@ Tokenizes academic passages, filters stopwords, and performs Okapi BM25 ranking.
 """
 
 import re
+import weakref
 from typing import Any, Dict, List, Optional
 
 from rank_bm25 import BM25Okapi
@@ -12,6 +13,8 @@ from core.logging_config import get_logger
 from core.schemas import SearchResult
 
 logger = get_logger("bm25_search")
+
+_ACTIVE_BM25_ENGINES: "weakref.WeakSet[BM25SearchEngine]" = weakref.WeakSet()
 
 # Basic English stopwords for lexical search
 STOPWORDS = {
@@ -41,6 +44,12 @@ class BM25SearchEngine:
     def __init__(self) -> None:
         self._models: Dict[str, BM25Okapi] = {}
         self._chunks: Dict[str, List[Dict[str, Any]]] = {}
+        _ACTIVE_BM25_ENGINES.add(self)
+
+    def invalidate_collection(self, collection_id: str) -> None:
+        """Clears cached BM25 model and chunks for a collection."""
+        self._models.pop(collection_id, None)
+        self._chunks.pop(collection_id, None)
 
     def index_chunks(self, collection_id: str, chunks: List[Dict[str, Any]]) -> None:
         """Builds an Okapi BM25 model over the provided chunks for a collection."""

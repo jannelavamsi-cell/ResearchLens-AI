@@ -173,10 +173,18 @@ def render_analysis_page() -> None:
                         st.markdown(status_badge("info", "Researcher Override"), unsafe_allow_html=True)
                     elif field.value == "Not stated in paper":
                         st.markdown(status_badge("neutral", "Not Stated"), unsafe_allow_html=True)
+                    elif not (field.evidence_quote or "").strip():
+                        st.markdown(status_badge("warning", "No supporting quote"), unsafe_allow_html=True)
                     elif field.verified:
-                        st.markdown(status_badge("verified", "Verified Quote"), unsafe_allow_html=True)
+                        st.markdown(status_badge("verified", "Evidence-Aligned (Lexical)"), unsafe_allow_html=True)
                     else:
                         st.markdown(status_badge("warning", "Unverified Quote"), unsafe_allow_html=True)
+
+                    if getattr(field, "generation_mode", "llm") == "extractive_fallback":
+                        st.markdown(
+                            status_badge("warning", "Extractive Fallback"),
+                            unsafe_allow_html=True,
+                        )
 
                     if field.page > 0:
                         st.markdown(citation_pill(field.page), unsafe_allow_html=True)

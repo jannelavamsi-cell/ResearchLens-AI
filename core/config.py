@@ -67,12 +67,31 @@ class Settings(BaseSettings):
     top_k_rrf: int = Field(default=20, description="Top-k candidates passed to reranker")
     top_k_final: int = Field(default=5, description="Final top-k chunks in prompt context")
 
-    # Verification Settings
+    # Verification & Relevance Gate Settings
     enable_citation_verifier: bool = Field(
         default=True, description="Enable post-generation citation verification"
     )
     verifier_threshold: float = Field(
-        default=0.85, description="Fuzzy string match ratio threshold for quote grounding"
+        default=90.0, description="Sliding-window fuzzy match threshold for quote grounding (0-100)"
+    )
+    min_rerank_score: float = Field(
+        default=-2.0, description="Relevance gate minimum Cross-Encoder score before LLM generation"
+    )
+    min_dense_score: float = Field(
+        default=0.35, description="Relevance gate minimum dense cosine score before LLM generation"
+    )
+    citation_lexical_supported_threshold: float = Field(
+        default=65.0, description="Lexical similarity threshold for supported claims (0-100)"
+    )
+    citation_lexical_partial_threshold: float = Field(
+        default=45.0, description="Lexical similarity threshold for partially supported claims (0-100)"
+    )
+    enable_nli_verifier: bool = Field(
+        default=False, description="Enable optional local NLI cross-encoder entailment checker"
+    )
+    nli_model_name: str = Field(
+        default="cross-encoder/nli-deberta-v3-small",
+        description="Local NLI Cross-Encoder HuggingFace model ID",
     )
 
     def ensure_directories(self) -> None:

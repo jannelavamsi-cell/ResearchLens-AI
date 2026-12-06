@@ -23,9 +23,11 @@ def page_header(
     subtitle: str,
     icon: str = "🔬",
     badge: Optional[str] = None,
+    badge_text: Optional[str] = None,
 ) -> None:
     """Renders a unified academic SaaS page header."""
-    badge_html = f'<span class="rl-badge rl-badge-neutral">{badge}</span>' if badge else ""
+    effective_badge = badge or badge_text
+    badge_html = f'<span class="rl-badge rl-badge-neutral">{effective_badge}</span>' if effective_badge else ""
     header_html = textwrap.dedent(
         f"""
         <div style="margin-bottom: 1.5rem;">
@@ -102,7 +104,7 @@ def status_badge(status_type: str, label: Optional[str] = None) -> str:
     if st_lower in ("ready", "verified", "success", "done"):
         cls = "rl-badge-ready"
         icon = "✓"
-        text = label or ("Verified" if "verif" in st_lower else "Ready")
+        text = label or ("Evidence-Aligned (Lexical)" if "verif" in st_lower else "Ready")
     elif st_lower in ("unverified", "warning", "pending"):
         cls = "rl-badge-warning"
         icon = "⚠"

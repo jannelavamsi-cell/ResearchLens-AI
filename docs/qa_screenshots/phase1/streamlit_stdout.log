@@ -1,0 +1,114 @@
+2026-12-06 15:04:24.162 Uvicorn server started on :::8504
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8504
+  Network URL: http://172.16.100.16:8504
+  External URL: http://117.200.53.212:8504
+
+[2026-12-06 15:04:30] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:31] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:31] [INFO] [researchlens.llm.factory]: Initializing LLM client with provider: gemini
+[2026-12-06 15:04:31] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:33] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:33] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:34] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:38] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:38] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 09ddb990-46b0-48e6-b31a-812eb16b5a0f
+2026-12-06 15:04:38.785 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+2026-12-06 15:04:38.792 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+2026-12-06 15:04:38.796 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[2026-12-06 15:04:41] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+────────────────────── Traceback (most recent call last) ───────────────────────
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\runtime\scriptru  
+  nner\exec_code.py:136 in exec_func_with_error_handling                        
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\runtime\scriptru  
+  nner\script_runner.py:936 in code_to_exec                                     
+                                                                                
+  C:\Users\JANNELA VAMSI\Desktop\anti_gravity\app.py:126 in <module>            
+                                                                                
+    123 # Run Routed Page                                                       
+    124 # --------------------------------------------------------------------  
+    125                                                                         
+  > 126 pg.run()                                                                
+    127                                                                         
+    128 # --------------------------------------------------------------------  
+    129 # Sidebar Bottom: System Health & Version                               
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\navigation\page.  
+  py:574 in run                                                                 
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\pages\2b_Keyword_Extraction.py:14 in <module>      
+                                                                                
+     11                                                                         
+     12 from core.config import settings                                        
+     13 from database.db_manager import DatabaseManager                         
+  >  14 from modules.keyword_extraction import extract_paper_keywords           
+     15 from ui.components import empty_state, keyword_chips, page_header, ren  
+     16 from ui.theme import inject_custom_css                                  
+     17                                                                         
+────────────────────────────────────────────────────────────────────────────────
+ImportError: cannot import name 'extract_paper_keywords' from 
+'modules.keyword_extraction' (C:\Users\JANNELA 
+VAMSI\Desktop\anti_gravity\modules\keyword_extraction.py)
+[2026-12-06 15:04:52] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:52] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:57] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:04:57] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:01] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:01] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:01] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 09ddb990-46b0-48e6-b31a-812eb16b5a0f
+[2026-12-06 15:05:03] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:03] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:03] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 09ddb990-46b0-48e6-b31a-812eb16b5a0f
+[2026-12-06 15:05:05] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:05] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:05] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 09ddb990-46b0-48e6-b31a-812eb16b5a0f
+[2026-12-06 15:05:06] [INFO] [researchlens.extraction]: Completed and stored extractions for paper c8060a37-aaaa-4ee4-ab56-a1787eb54182
+[2026-12-06 15:05:06] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:07] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+2026-12-06 15:05:07.577 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[2026-12-06 15:05:07] [INFO] [researchlens.embeddings]: Loading embedding model 'BAAI/bge-small-en-v1.5' on device 'cpu'...
+Could not reach the Hub (Cannot reach https://huggingface.co/api/models/BAAI/bge-small-en-v1.5: offline mode is enabled. To disable it, please unset the `HF_HUB_OFFLINE` environment variable.). Using cached commit hash for 'BAAI/bge-small-en-v1.5'.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 2242.87it/s]
+2026-12-06 15:05:08.302 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[2026-12-06 15:05:08] [INFO] [researchlens.extraction]: Completed and stored extractions for paper c8060a37-aaaa-4ee4-ab56-a1787eb54182
+[2026-12-06 15:05:09] [INFO] [researchlens.extraction]: Completed and stored extractions for paper c8060a37-aaaa-4ee4-ab56-a1787eb54182
+[2026-12-06 15:05:11] [WARNING] [researchlens.llm.gemini]: Gemini structured error (attempt 1/3): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}. Retrying in 1s...
+[2026-12-06 15:05:12] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 15:05:14] [INFO] [researchlens.extraction]: Completed and stored extractions for paper cb41426d-e5be-4e41-b60c-4c0ca05076fb
+2026-12-06 15:05:14.800 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[2026-12-06 15:05:15] [INFO] [researchlens.extraction]: Completed and stored extractions for paper cb41426d-e5be-4e41-b60c-4c0ca05076fb
+[2026-12-06 15:05:16] [INFO] [researchlens.extraction]: Completed and stored extractions for paper 35662a9d-d444-4972-8e5f-0b7923570005
+[2026-12-06 15:05:16] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 8dbd4c11-b487-4e93-b690-a219d1092b35
+[2026-12-06 15:05:16] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 13d957fc-d0bd-4fef-a2ad-6d5bdb967dd9
+[2026-12-06 15:05:16] [INFO] [researchlens.extraction]: Loaded existing extractions for paper cf0d5caf-3131-4c8c-89da-20c64b66f86e

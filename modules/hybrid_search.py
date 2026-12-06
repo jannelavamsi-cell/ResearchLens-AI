@@ -9,11 +9,46 @@ from typing import Any, Dict, List, Optional
 from core.config import settings
 from core.logging_config import get_logger
 from core.schemas import SearchResult
-from modules.bm25_search import BM25SearchEngine
+from modules.bm25_search import _ACTIVE_BM25_ENGINES, BM25SearchEngine
 from modules.reranking import CrossEncoderReranker
-from modules.semantic_search import SemanticSearchEngine
+from modules.semantic_search import _ACTIVE_SEMANTIC_ENGINES, SemanticSearchEngine
 
 logger = get_logger("hybrid_search")
+
+_HYBRID_ENGINE_CACHE: Dict[str, "HybridSearchEngine"] = {}
+
+
+def invalidate_collection_indexes(
+    collection_id: str,
+    db: Optional[Any] = None,
+    index_dir: Optional[str] = None,
+) -> None:
+    """
+    Rebuilds FAISS and BM25 indexes for a collection from surviving DB chunks and
+    evicts all in-memory engine caches so deleted or replaced papers never return hits.
+    """
+    if db is None:
+        from database.db_manager import DatabaseManager
+        db = DatabaseManager()
+
+    remaining_chunks = db.get_all_chunks(collection_id)
+
+    for bm25_eng in list(_ACTIVE_BM25_ENGINES):
+        bm25_eng.invalidate_collection(collection_id)
+        if remaining_chunks:
+            bm25_eng.index_chunks(collection_id, remaining_chunks)
+
+    if index_dir is not None:
+        sem = SemanticSearchEngine(index_dir=index_dir)
+        sem.rebuild_index(collection_id, remaining_chunks)
+    else:
+        for sem_eng in list(_ACTIVE_SEMANTIC_ENGINES):
+            sem_eng.rebuild_index(collection_id, remaining_chunks)
+
+    # Clear cached hybrid engine singletons for this collection
+    stale_keys = [k for k in _HYBRID_ENGINE_CACHE if k.startswith(f"{collection_id}:")]
+    for k in stale_keys:
+        _HYBRID_ENGINE_CACHE.pop(k, None)
 
 
 def compute_rrf_scores(
@@ -131,7 +166,10 @@ def hybrid_search(
     enable_reranker: Optional[bool] = None,
 ) -> List[SearchResult]:
     """Convenience function for end-to-end hybrid retrieval with optional paper filtering."""
-    engine = HybridSearchEngine()
+    cache_key = f"{collection_id}:{settings.index_dir}"
+    if cache_key not in _HYBRID_ENGINE_CACHE:
+        _HYBRID_ENGINE_CACHE[cache_key] = HybridSearchEngine()
+    engine = _HYBRID_ENGINE_CACHE[cache_key]
     filter_paper_id = paper_ids[0] if (paper_ids and len(paper_ids) == 1) else None
     results = engine.search(
         collection_id=collection_id,
