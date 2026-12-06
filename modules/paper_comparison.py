@@ -6,6 +6,7 @@ and synthesizes grounded comparative narratives without invalid cross-dataset ra
 """
 
 import logging
+import re
 from typing import Any, Dict, List
 
 import pandas as pd
@@ -20,6 +21,66 @@ from modules.research_extraction import (
 )
 
 logger = logging.getLogger("researchlens.comparison")
+
+_RANKING_CLAIM_RE = re.compile(
+    r"\b(?:outperforms?|outperform|superior\s+to|best\s+performing|highest\s+(?:accuracy|score|f1|em)|"
+    r"ranks?\s+first|ranked\s+first|beats?|better\s+(?:accuracy|performance|score)\s+than|"
+    r"worse\s+(?:accuracy|performance|score)\s+than|clear\s+winner|most\s+accurate)\b",
+    re.IGNORECASE,
+)
+
+_DATASET_CANONICAL = {
+    "mimic": "MIMIC",
+    "cora": "CORA",
+    "citeseer": "CITESEER",
+    "pubmed": "PUBMED",
+    "ms-marco": "MSMARCO",
+    "msmarco": "MSMARCO",
+    "imagenet": "IMAGENET",
+    "squad": "SQUAD",
+    "glue": "GLUE",
+    "retrievalqa": "RETRIEVALQA",
+    "mmlongbench-doc": "MMLONGBENCH",
+    "mmlongbench": "MMLONGBENCH",
+    "hotpotqa": "HOTPOTQA",
+    "2wikimultihopqa": "2WIKIMQA",
+    "2wikimqa": "2WIKIMQA",
+    "musique": "MUSIQUE",
+    "slidevqa": "SLIDEVQA",
+    "longdocurl": "LONGDOCURL",
+    "airqa-real": "AIRQA",
+    "airqa": "AIRQA",
+    "triviaqa": "TRIVIAQA",
+    "nq": "NQ",
+}
+
+_METRIC_CANONICAL = {
+    "macro f1": "Macro F1",
+    "macro-f1": "Macro F1",
+    "micro f1": "Micro F1",
+    "micro-f1": "Micro F1",
+    "f1": "F1",
+    "exact match": "Exact Match",
+    "em": "Exact Match",
+    "accuracy": "Accuracy",
+    "precision": "Precision",
+    "recall": "Recall",
+    "mrr": "MRR",
+    "ndcg": "NDCG",
+    "bleu": "BLEU",
+    "rouge-l": "ROUGE",
+    "rouge": "ROUGE",
+    "auc": "AUC",
+    "latency": "Latency",
+    "perplexity": "Perplexity",
+    "hit rate": "Hit Rate",
+    "pass@1": "Pass@1",
+}
+
+
+def has_ranking_claims(text: str) -> bool:
+    """Returns True if text asserts unguarded raw performance ranking/winner language."""
+    return bool(text and _RANKING_CLAIM_RE.search(text))
 
 
 def build_comparison_matrix(
@@ -45,7 +106,7 @@ def build_comparison_matrix(
         papers_meta.append({
             "id": pid,
             "title": paper["title"] or paper["filename"],
-            "authors": paper.get("authors") or "Unknown",
+            "authors": paper.get("authors") or "Not found",
             "year": paper.get("year") or "N/A",
             "venue": paper.get("venue") or "N/A",
             "n_pages": paper["n_pages"],
@@ -103,41 +164,42 @@ def check_comparability(matrix: Dict[str, Any]) -> ComparabilityWarning:
 
     reasons = []
 
-    # 1. Compare datasets
+    # 1. Compare datasets (longer canonical names matched first)
     dataset_values = [c.value.lower().strip() for c in datasets_cells if c.value != "Not stated in paper"]
-    # Check pairwise similarity or string divergence
     distinct_datasets = set()
     for d in dataset_values:
-        # Simplify key dataset names
-        for token in [
-            "mimic", "cora", "citeseer", "pubmed", "ms-marco", "msmarco",
-            "imagenet", "squad", "glue", "retrievalqa", "mmlongbench", "hotpotqa", "triviaqa", "nq"
-        ]:
-            if token in d:
-                distinct_datasets.add(token.upper())
+        matched_here = []
+        for token in sorted(_DATASET_CANONICAL.keys(), key=len, reverse=True):
+            if re.search(r"(?<![a-z0-9])" + re.escape(token) + r"(?![a-z0-9])", d):
+                canon = _DATASET_CANONICAL[token]
+                if canon not in matched_here:
+                    matched_here.append(canon)
+                    distinct_datasets.add(canon)
 
     if len(distinct_datasets) > 1:
         reasons.append(
             f"Different benchmark datasets deployed: {', '.join(sorted(distinct_datasets))}."
         )
     elif len(dataset_values) > 1 and len(set(dataset_values)) > 1:
-        # Generic difference detected
         reasons.append(
             "Distinct dataset definitions or experimental splits used across papers."
         )
 
-    # 2. Compare metrics
+    # 2. Compare metrics (normalize EM / Exact Match, Macro-F1, etc.)
     metric_values = [c.value.lower().strip() for c in metrics_cells if c.value != "Not stated in paper"]
     distinct_metrics = set()
     for m in metric_values:
-        for token in ["accuracy", "f1", "macro f1", "micro f1", "precision", "recall", "mrr", "ndcg", "bleu", "rouge", "auc"]:
-            if token in m:
-                distinct_metrics.add(token.title())
+        # Remove parenthetical abbreviations after stripping canonical match so 'Exact Match (EM)' counts once
+        for token in sorted(_METRIC_CANONICAL.keys(), key=len, reverse=True):
+            if re.search(r"(?<![a-z0-9])" + re.escape(token) + r"(?![a-z0-9])", m):
+                distinct_metrics.add(_METRIC_CANONICAL[token])
 
     if len(distinct_metrics) > 1:
         reasons.append(
             f"Non-identical evaluation metrics measured: {', '.join(sorted(distinct_metrics))}."
         )
+    elif len(metric_values) > 1 and len(set(metric_values)) > 1 and not distinct_metrics:
+        reasons.append("Distinct evaluation metric definitions reported across papers.")
 
     if reasons:
         msg = (
@@ -203,28 +265,14 @@ def generate_comparison_narrative(
         f"Cite page numbers [Title, p. X] for all specific claims."
     )
 
-    try:
-        client = get_llm_client()
-        narrative = client.generate(
-            prompt=prompt,
-            system_prompt=COMPARISON_NARRATIVE_PROMPT,
-            temperature=0.1,
-            max_tokens=900,
-        )
-        if narrative and len(narrative.strip()) > 50:
-            return narrative.strip()
-    except Exception as err:
-        logger.warning(f"LLM comparison narrative unavailable ({err}); constructing heuristic synthesis.")
-
-    # Grounded heuristic synthesis fallback
-    lines = []
-    lines.append("### 1. Methodological Approaches & Algorithmic Trade-offs")
+    # Grounded heuristic synthesis (safe fallback & ranking guard)
+    lines = ["### 1. Methodological Approaches & Algorithmic Trade-offs"]
     for idx, p in enumerate(papers):
         meth_cell = rows["methodology"][idx]
         algo_cell = rows["algorithms"][idx]
         lines.append(
-            f"- **{p['title']}** ({p['year']}): Utilizes {algo_cell.value} [p. {algo_cell.page}]. "
-            f"Approach: {meth_cell.value} [p. {meth_cell.page}]."
+            f"- **{p['title']}** ({p['year']}): Utilizes {algo_cell.value} [{p['title']}, p. {algo_cell.page}]. "
+            f"Approach: {meth_cell.value} [{p['title']}, p. {meth_cell.page}]."
         )
 
     lines.append("\n### 2. Experimental Benchmarks & Results Synthesis")
@@ -239,8 +287,9 @@ def generate_comparison_narrative(
         m_cell = rows["metrics"][idx]
         r_cell = rows["results"][idx]
         lines.append(
-            f"- **{p['title']}**: Evaluated on {d_cell.value} [p. {d_cell.page}] "
-            f"measuring {m_cell.value} [p. {m_cell.page}]. Finding: {r_cell.value} [p. {r_cell.page}]."
+            f"- **{p['title']}**: Evaluated on {d_cell.value} [{p['title']}, p. {d_cell.page}] "
+            f"measuring {m_cell.value} [{p['title']}, p. {m_cell.page}]. "
+            f"Finding: {r_cell.value} [{p['title']}, p. {r_cell.page}]."
         )
 
     lines.append("\n### 3. Author-Declared Limitations & Future Directions")
@@ -248,11 +297,33 @@ def generate_comparison_narrative(
         lim_cell = rows["limitations"][idx]
         fut_cell = rows["future_work"][idx]
         lines.append(
-            f"- **{p['title']}**: Limitation: {lim_cell.value} [p. {lim_cell.page}]. "
-            f"Future work: {fut_cell.value} [p. {fut_cell.page}]."
+            f"- **{p['title']}**: Limitation: {lim_cell.value} [{p['title']}, p. {lim_cell.page}]. "
+            f"Future work: {fut_cell.value} [{p['title']}, p. {fut_cell.page}]."
         )
 
-    return "\n".join(lines)
+    fallback_narrative = "\n".join(lines)
+
+    try:
+        client = get_llm_client()
+        narrative = client.generate(
+            prompt=prompt,
+            system_prompt=COMPARISON_NARRATIVE_PROMPT,
+            temperature=0.1,
+            max_tokens=900,
+        )
+        if narrative and len(narrative.strip()) > 50:
+            cleaned = narrative.strip()
+            if warning.has_warning and has_ranking_claims(cleaned):
+                logger.warning(
+                    "LLM comparison narrative contained invalid cross-benchmark ranking claims; "
+                    "using non-ranking grounded synthesis."
+                )
+                return fallback_narrative
+            return cleaned
+    except Exception as err:
+        logger.warning(f"LLM comparison narrative unavailable ({err}); constructing heuristic synthesis.")
+
+    return fallback_narrative
 
 
 def matrix_to_dataframe(matrix: Dict[str, Any]) -> pd.DataFrame:

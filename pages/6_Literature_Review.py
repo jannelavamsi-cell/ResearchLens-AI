@@ -102,8 +102,8 @@ def main():
     # -----------------------------------------------------------------------
     banner(
         alert_type="warning",
-        title="Mandatory Academic & Peer-Review Notice",
-        message="This literature review is an AI-synthesized draft intended for exploratory outlining. Researchers and authors must independently verify all cited claims, statistical findings, and bibliographic entries against original publication PDFs before submission or publication.",
+        title="DRAFT: Verify Against the Source — Mandatory Academic Notice",
+        message="DRAFT: verify against the source. This literature review is an AI-synthesized draft intended for exploratory outlining. Researchers and authors must independently verify all cited claims, statistical findings, and bibliographic entries against original publication PDFs before submission or publication.",
     )
 
     # -----------------------------------------------------------------------

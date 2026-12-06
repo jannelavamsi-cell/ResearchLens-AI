@@ -6,7 +6,8 @@ and incorporates mandatory academic drafting disclaimers.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from sklearn.cluster import AgglomerativeClustering
 
@@ -50,16 +51,88 @@ def cluster_papers_thematically(
         cluster_labels = clustering.fit_predict(embeddings)
 
         clusters: Dict[str, List[Dict[str, Any]]] = {}
+        buckets: Dict[int, List[Dict[str, Any]]] = {}
         for idx, label in enumerate(cluster_labels):
-            p = papers[idx]
-            # Formulate theme title from paper title/domain
-            theme_title = f"Theme {label + 1}: {p['title'].split(':')[0].strip()}"
-            clusters.setdefault(theme_title, []).append(p)
+            buckets.setdefault(int(label), []).append(papers[idx])
+
+        for label_id in sorted(buckets.keys()):
+            group_papers = buckets[label_id]
+            short_names = [
+                gp["title"].split(":")[0].strip() for gp in group_papers[:2] if gp.get("title")
+            ]
+            label_suffix = " & ".join(dict.fromkeys(short_names)) or f"Cluster {label_id + 1}"
+            theme_title = f"Theme {label_id + 1}: {label_suffix}"
+            clusters[theme_title] = group_papers
 
         return clusters
     except Exception as err:
         logger.warning(f"Embedding clustering failed ({err}); grouping by paper titles.")
         return {"General Research Themes": papers}
+
+
+_CITATION_TAG_RE = re.compile(r"\[([^\[\]]+?),\s*p\.?\s*(\d+)\]")
+
+
+def _is_known_paper_citation(cited_name: str, cited_page: int, papers_info: List[Dict[str, Any]]) -> bool:
+    """Checks whether [cited_name, p. cited_page] maps to an actual uploaded paper and valid page."""
+    c_lower = cited_name.strip().lower()
+    if not c_lower:
+        return False
+    for p in papers_info:
+        t_lower = str(p.get("title") or "").strip().lower()
+        short_lower = t_lower.split(":")[0].strip()
+        n_pages = int(p.get("n_pages") or 0)
+        if c_lower == t_lower or (short_lower and c_lower == short_lower) or (
+            len(c_lower) >= 6 and (c_lower in t_lower or t_lower in c_lower)
+        ):
+            if n_pages > 0 and cited_page > n_pages:
+                return False
+            return cited_page >= 1
+    return False
+
+
+def _sanitize_grounded_section(
+    raw_text: str,
+    papers_info: List[Dict[str, Any]],
+    fallback_text: str,
+) -> str:
+    """
+    Filters out fabricated citations / uncited LLM claims, ensuring every substantive sentence
+    carries a valid [Paper Title, p. X] citation referencing uploaded papers only.
+    """
+    if not raw_text or not raw_text.strip():
+        return fallback_text
+
+    kept_lines: List[str] = []
+    for line in raw_text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        sub_sentences = re.split(r"(?<=[.!?])\s+", s)
+        valid_parts: List[str] = []
+        for sent in sub_sentences:
+            tags = _CITATION_TAG_RE.findall(sent)
+            if not tags:
+                continue
+            all_valid = all(
+                _is_known_paper_citation(name, int(pg), papers_info) for name, pg in tags
+            )
+            if all_valid:
+                valid_parts.append(sent.strip())
+        if valid_parts:
+            kept_lines.append(" ".join(valid_parts))
+
+    if not kept_lines:
+        return fallback_text
+    return "\n".join(kept_lines)
+
+
+def _field_ref(exts: Dict[str, Any], key: str) -> Tuple[str, int]:
+    """Safely fetches (value, page>=1) for an extracted field."""
+    f = exts.get(key)
+    val = f.value if f and f.value else "Not stated in paper"
+    pg = int(f.page) if f and f.page and int(f.page) > 0 else 1
+    return val, pg
 
 
 def synthesize_literature_review(
@@ -91,10 +164,11 @@ def synthesize_literature_review(
         papers_info.append({
             "id": pid,
             "title": p["title"] or p["filename"],
-            "authors": p.get("authors") or "Unknown",
+            "authors": p.get("authors") or "Not found",
             "year": p.get("year") or "N/A",
             "venue": p.get("venue") or "N/A",
             "doi": p.get("doi") or "",
+            "n_pages": int(p.get("n_pages") or 0),
             "abstract": exts.get("abstract").value if exts.get("abstract") else "",
             "extractions": exts,
         })
@@ -126,20 +200,60 @@ def synthesize_literature_review(
 
     full_context = "\n---\n".join(context_blocks)
 
-    # Thematic synthesis sections
+    # Sentence-grounded fallback sections (every substantive claim cites [Title, p. X])
+    intro_lines = []
+    for p in papers_info:
+        obj_val, obj_pg = _field_ref(p["extractions"], "objective")
+        intro_lines.append(
+            f"- **{p['title']}**: Addresses {obj_val} [{p['title']}, p. {obj_pg}]."
+        )
+    fallback_intro = "\n".join(intro_lines)
+
+    meth_lines = []
+    for p in papers_info:
+        m_val, m_pg = _field_ref(p["extractions"], "methodology")
+        meth_lines.append(f"- **{p['title']}**: Implements {m_val} [{p['title']}, p. {m_pg}].")
+    fallback_meth = "\n".join(meth_lines)
+
+    gaps_lines = []
+    for p in papers_info:
+        lim_val, lim_pg = _field_ref(p["extractions"], "limitations")
+        gaps_lines.append(f"- **{p['title']}**: Notes limitation: {lim_val} [{p['title']}, p. {lim_pg}].")
+    fallback_gaps = "\n".join(gaps_lines)
+
+    conc_lines = []
+    for p in papers_info:
+        res_val, res_pg = _field_ref(p["extractions"], "results")
+        fut_val, fut_pg = _field_ref(p["extractions"], "future_work")
+        conc_lines.append(
+            f"- **{p['title']}**: Reports {res_val} [{p['title']}, p. {res_pg}] and outlines future direction: {fut_val} [{p['title']}, p. {fut_pg}]."
+        )
+    fallback_conclusion = "\n".join(conc_lines)
+
     thematic_dict: Dict[str, str] = {}
+    for theme_name, t_papers in thematic_clusters.items():
+        t_lines = []
+        for tp in t_papers:
+            m_val, m_pg = _field_ref(tp["extractions"], "methodology")
+            t_lines.append(f"- **{tp['title']}**: Explores {m_val} [{tp['title']}, p. {m_pg}].")
+        thematic_dict[theme_name] = "\n".join(t_lines)
+
+    intro_text = fallback_intro
+    meth_comp_text = fallback_meth
+    gaps_text = fallback_gaps
+    conclusion_text = fallback_conclusion
 
     try:
         client = get_llm_client()
         prompt = (
-            f"Synthesize an academic literature review section for the following papers.\n\n"
+            f"Synthesize an academic literature review section using ONLY the papers below.\n\n"
             f"{full_context}\n\n"
             f"Structure your review into:\n"
             f"1. Introduction\n"
             f"2. Methodological Comparison\n"
             f"3. Research Gaps & Open Challenges\n"
             f"4. Conclusion\n"
-            f"Every single claim must cite [Paper Title, p. X] with physical page numbers."
+            f"Every single sentence MUST cite [Paper Title, p. X] from the supplied papers only."
         )
 
         llm_response = client.generate(
@@ -149,62 +263,30 @@ def synthesize_literature_review(
             max_tokens=1200,
         )
 
-        intro_text = "This literature review analyzes recent developments across the uploaded papers."
-        meth_comp_text = "The reviewed works deploy diverse algorithmic and architectural paradigms."
-        gaps_text = "Several recurring technical and experimental constraints are identified across the literature."
-        conclusion_text = "In conclusion, the corpus illustrates rapid progress while leaving open key research challenges."
-
         if llm_response and len(llm_response.strip()) > 100:
             sections = llm_response.split("##")
+            raw_intro = ""
+            raw_meth = ""
+            raw_gaps = ""
+            raw_conc = ""
             for sec in sections:
                 s_lower = sec.lower()
                 if "intro" in s_lower:
-                    intro_text = sec.strip()
+                    raw_intro = sec.strip()
                 elif "method" in s_lower or "compar" in s_lower:
-                    meth_comp_text = sec.strip()
+                    raw_meth = sec.strip()
                 elif "gap" in s_lower or "challenge" in s_lower or "limitation" in s_lower:
-                    gaps_text = sec.strip()
+                    raw_gaps = sec.strip()
                 elif "conclu" in s_lower:
-                    conclusion_text = sec.strip()
+                    raw_conc = sec.strip()
 
-        for theme_name, t_papers in thematic_clusters.items():
-            t_lines = [f"This theme encapsulates works addressing {theme_name.lower()}:"]
-            for tp in t_papers:
-                text_exts = tp["extractions"]
-                m = text_exts.get("methodology")
-                t_lines.append(f"- **{tp['title']}**: Explores {m.value} [p. {m.page}].")
-            thematic_dict[theme_name] = "\n".join(t_lines)
+            intro_text = _sanitize_grounded_section(raw_intro, papers_info, fallback_intro)
+            meth_comp_text = _sanitize_grounded_section(raw_meth, papers_info, fallback_meth)
+            gaps_text = _sanitize_grounded_section(raw_gaps, papers_info, fallback_gaps)
+            conclusion_text = _sanitize_grounded_section(raw_conc, papers_info, fallback_conclusion)
 
     except Exception as err:
         logger.warning(f"LLM literature review synthesis unavailable ({err}); constructing grounded template.")
-        # Fallback template
-        intro_text = (
-            f"This comparative literature review examines {len(papers_info)} research papers, "
-            f"evaluating their conceptual foundations, empirical benchmarks, and architectural designs."
-        )
-        meth_lines = []
-        for p in papers_info:
-            m = p["extractions"].get("methodology")
-            meth_lines.append(f"- **{p['title']}**: Implements {m.value} [p. {m.page}].")
-        meth_comp_text = "\n".join(meth_lines)
-
-        gaps_lines = []
-        for p in papers_info:
-            lim = p["extractions"].get("limitations")
-            gaps_lines.append(f"- **{p['title']}**: Notes limitation: {lim.value} [p. {lim.page}].")
-        gaps_text = "\n".join(gaps_lines)
-
-        conclusion_text = (
-            "The surveyed papers provide meaningful contributions to their respective domains. "
-            "Future progress relies on resolving scalability and generalizability trade-offs."
-        )
-
-        for theme_name, t_papers in thematic_clusters.items():
-            t_lines = []
-            for tp in t_papers:
-                m = tp["extractions"].get("methodology")
-                t_lines.append(f"- **{tp['title']}**: {m.value} [p. {m.page}].")
-            thematic_dict[theme_name] = "\n".join(t_lines)
 
     return LiteratureReviewDraft(
         title="Comparative Academic Literature Review",
@@ -215,8 +297,8 @@ def synthesize_literature_review(
         conclusion=conclusion_text,
         references=formatted_refs,
         disclaimer=(
-            "AI-generated draft. Verify against the original papers and add proper "
-            "academic referencing before submission."
+            "DRAFT: verify against the source. AI-generated draft — independently verify all cited claims, "
+            "numerical metrics, and bibliographic references against the original papers before submission."
         ),
     )
 

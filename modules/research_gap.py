@@ -131,6 +131,9 @@ def discover_research_gaps(
                 })
 
         freq = len(distinct_papers)
+        evidence_refs = "; ".join(
+            f"{d['paper_title']} [p. {d['page']}]" for d in distinct_papers
+        )
 
         # Formulate direction based on category
         if "Scalability" in category:
@@ -138,46 +141,53 @@ def discover_research_gaps(
                 "Develop model compression, parameter-efficient fine-tuning (PEFT), "
                 "or sparse attention architectures to mitigate severe training and memory overheads."
             )
-            rationale = (
-                "Directly addresses author-acknowledged hardware and computational bottlenecks, "
-                "enabling deployment in resource-constrained environments."
-            )
+            base_rationale = "Directly addresses author-acknowledged hardware and computational bottlenecks."
         elif "Generalization" in category:
             direction = (
                 "Investigate invariant representation learning and multi-domain benchmark stress-testing "
                 "to evaluate behavior under real-world domain shifts."
             )
-            rationale = (
-                "Counteracts the observed degradation in out-of-distribution performance declared by authors."
-            )
+            base_rationale = "Counteracts observed degradation under out-of-distribution shifts."
         elif "Data Scarcity" in category:
             direction = (
                 "Explore synthetic data generation, self-supervised contrastive pre-training, "
                 "and active learning to reduce dependence on costly manual annotations."
             )
-            rationale = (
-                "Overcomes small sample sizes and annotation bottlenecks cited in current experimental setups."
-            )
+            base_rationale = "Overcomes small sample sizes and annotation bottlenecks cited by authors."
         elif "Explainability" in category:
             direction = (
                 "Incorporate mechanistic interpretability probes and causal attribution frameworks "
                 "to ensure decisions are inspectable by domain experts."
             )
-            rationale = (
-                "Resolves black-box trust barriers highlighted in clinical and high-stakes deployment discussions."
+            base_rationale = "Resolves black-box trust barriers highlighted in deployment discussions."
+        elif "Multimodal" in category:
+            direction = (
+                "Design unified cross-modal and long-context memory architectures combining visual, "
+                "textual, and temporal representations without truncation."
             )
+            base_rationale = "Targets cross-modal fragmentation and long-context reasoning limits."
+        elif "Document Structure" in category:
+            direction = (
+                "Combine layout-aware hierarchical chunking with vision-assisted table/figure parsing "
+                "to preserve multi-column reading order and nested cell semantics."
+            )
+            base_rationale = "Addresses structural loss during PDF, table, and multi-column extraction."
+        elif "Evaluation Rigor" in category:
+            direction = (
+                "Adopt leakage-audited evaluation splits, standardized metric definitions, "
+                "and paired statistical significance checks across identical benchmarks."
+            )
+            base_rationale = "Mitigates benchmark contamination and metric incompatibility concerns."
         else:
             direction = (
                 "Design unified hybrid frameworks integrating structured relational reasoning "
                 "with dense contextual semantics."
             )
-            rationale = (
-                "Synthesizes complementary strengths to overcome single-paradigm constraints declared in the literature."
-            )
+            base_rationale = "Addresses recurrent single-paradigm constraints declared in the corpus."
 
-        gap_statement = (
-            f"{category}: Multiple authors cite persistent bottlenecks in this domain."
-        )
+        paper_noun = "paper" if freq == 1 else "papers"
+        gap_statement = f"{category}: Cited in {freq} {paper_noun} ({evidence_refs})."
+        rationale = f"{base_rationale} Grounded in {freq} {paper_noun}: {evidence_refs}."
 
         gap_items.append(
             ResearchGapItem(
