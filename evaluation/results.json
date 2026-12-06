@@ -1,7 +1,7 @@
 {
   "status": "incomplete_human_labels",
-  "date": "2026-12-06 10:14 UTC",
-  "git_commit": "dfe12d2",
+  "date": "2026-12-06 10:38 UTC",
+  "git_commit": "fa6465f",
   "testset_dir": "evaluation/testset",
   "human_verified_papers": 0,
   "human_verified_queries": 0,

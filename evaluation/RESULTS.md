@@ -1,7 +1,7 @@
 # ResearchLens AI: Empirical Evaluation & Ablation Results
 
 > **Status:** `Refused — Incomplete Human Labels` (**TODO(human)**)
-> **Date:** `2026-12-06 10:14 UTC` | **Git Commit:** `dfe12d2`
+> **Date:** `2026-12-06 10:38 UTC` | **Git Commit:** `fa6465f`
 > **Human-Verified Test Directory:** `evaluation/testset` (`0` papers, `0` queries, `0` RAG questions)
 
 ## Why Metrics Are Not Reported

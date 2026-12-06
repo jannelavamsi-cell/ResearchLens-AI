@@ -95,7 +95,7 @@ flowchart TD
 
 <!-- SYNC_EVAL_START -->
 > **Evaluation Status:** `Refused — Incomplete Human Labels (TODO(human))`  
-> **Last Checked:** `2026-12-06 10:14 UTC` (`dfe12d2`)
+> **Last Checked:** `2026-12-06 10:38 UTC` (`fa6465f`)
 
 No real-paper annotation files in `evaluation/testset/` are currently marked `"human_verified": true` with non-placeholder labels. Real benchmark scores are intentionally **not fabricated**:
 
