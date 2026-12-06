@@ -1,0 +1,37 @@
+{
+  "filename": "example_paper.pdf",
+  "human_verified": false,
+  "_note": "Example format only \u2014 set human_verified=true ONLY after human verification.",
+  "gold_fields": {
+    "objective": "Evaluate whether adaptive RAG outperforms always-retrieving RAG on short-form QA.",
+    "datasets": "RetrievalQA, HotpotQA"
+  },
+  "retrieval_queries": [
+    {
+      "query": "When does adaptive retrieval outperform always retrieving?",
+      "relevant_pages": [
+        {
+          "filename": "example_paper.pdf",
+          "page": 4
+        }
+      ],
+      "relevant_keywords": [
+        "adaptive retrieval",
+        "short-form"
+      ]
+    }
+  ],
+  "rag_questions": [
+    {
+      "question": "What are the hyperparameters used in RetrievalQA Table 5?",
+      "expected_answer_contains": [
+        "temperature",
+        "0"
+      ],
+      "expected_citations": [
+        "example_paper.pdf, p. 11"
+      ],
+      "is_insufficient": false
+    }
+  ]
+}
