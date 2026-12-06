@@ -1,0 +1,131 @@
+2026-12-06 14:50:46.813 Uvicorn server started on :::8503
+
+  You can now view your Streamlit app in your browser.
+
+  Local URL: http://localhost:8503
+  Network URL: http://172.16.100.16:8503
+  External URL: http://117.200.53.212:8503
+
+[2026-12-06 14:50:52] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:50:53] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:50:53] [INFO] [researchlens.llm.factory]: Initializing LLM client with provider: gemini
+[2026-12-06 14:50:53] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:50:55] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:50:55] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:50:56] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:00] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:00] [INFO] [researchlens.extraction]: Loaded existing extractions for paper 09ddb990-46b0-48e6-b31a-812eb16b5a0f
+2026-12-06 14:51:00.603 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+2026-12-06 14:51:00.611 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+2026-12-06 14:51:00.613 Please replace `use_container_width` with `width`.
+
+`use_container_width` will be removed after 2025-12-31.
+
+For `use_container_width=True`, use `width='stretch'`. For `use_container_width=False`, use `width='content'`.
+[2026-12-06 14:51:03] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+────────────────────── Traceback (most recent call last) ───────────────────────
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\runtime\scriptru  
+  nner\exec_code.py:136 in exec_func_with_error_handling                        
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\runtime\scriptru  
+  nner\script_runner.py:936 in code_to_exec                                     
+                                                                                
+  C:\Users\JANNELA VAMSI\Desktop\anti_gravity\app.py:126 in <module>            
+                                                                                
+    123 # Run Routed Page                                                       
+    124 # --------------------------------------------------------------------  
+    125                                                                         
+  > 126 pg.run()                                                                
+    127                                                                         
+    128 # --------------------------------------------------------------------  
+    129 # Sidebar Bottom: System Health & Version                               
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\venv\Lib\site-packages\streamlit\navigation\page.  
+  py:574 in run                                                                 
+                                                                                
+  C:\Users\JANNELA                                                              
+  VAMSI\Desktop\anti_gravity\pages\2b_Keyword_Extraction.py:14 in <module>      
+                                                                                
+     11                                                                         
+     12 from core.config import settings                                        
+     13 from database.db_manager import DatabaseManager                         
+  >  14 from modules.keyword_extraction import extract_paper_keywords           
+     15 from ui.components import empty_state, keyword_chips, page_header, ren  
+     16 from ui.theme import inject_custom_css                                  
+     17                                                                         
+────────────────────────────────────────────────────────────────────────────────
+ImportError: cannot import name 'extract_paper_keywords' from 
+'modules.keyword_extraction' (C:\Users\JANNELA 
+VAMSI\Desktop\anti_gravity\modules\keyword_extraction.py)
+[2026-12-06 14:51:14] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:14] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:14] [ERROR] [researchlens.ui.components]: Error rendering page Smart Hybrid Search: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\3_Smart_Search.py", line 79, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:18] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:18] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:18] [ERROR] [researchlens.ui.components]: Error rendering page Research Chat Assistant: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\4_Research_Chat.py", line 183, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:22] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:22] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:22] [ERROR] [researchlens.ui.components]: Error rendering page Paper Comparison & Benchmarking: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\5_Paper_Comparison.py", line 60, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:26] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:27] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:27] [ERROR] [researchlens.ui.components]: Error rendering page Literature Review Synthesis: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\6_Literature_Review.py", line 55, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:31] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:31] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:31] [ERROR] [researchlens.ui.components]: Error rendering page Research Gap Discovery: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\7_Research_Gaps.py", line 54, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:35] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:35] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db
+[2026-12-06 14:51:35] [ERROR] [researchlens.ui.components]: Error rendering page Trends & Export Center: page_header() got an unexpected keyword argument 'badge_text'
+Traceback (most recent call last):
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\ui\components.py", line 299, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\JANNELA VAMSI\Desktop\anti_gravity\pages\8_Trends_and_Export.py", line 69, in main
+    page_header(
+TypeError: page_header() got an unexpected keyword argument 'badge_text'
+[2026-12-06 14:51:39] [INFO] [researchlens.db_manager]: Database initialized and migrated successfully at data/researchlens.db

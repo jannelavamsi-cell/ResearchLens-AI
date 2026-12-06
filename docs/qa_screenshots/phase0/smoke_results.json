@@ -1,0 +1,103 @@
+[
+  {
+    "slug": "00_dashboard",
+    "url_path": "/",
+    "body_len": 1803,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Welcome to ResearchLens AI |  | Intelligent, evidence-grounded research paper analysis and comparative literature review platform. Active workspace: Default Work",
+    "screenshot": "docs\\qa_screenshots\\phase0\\00_dashboard.png"
+  },
+  {
+    "slug": "01_upload",
+    "url_path": "/upload",
+    "body_len": 1669,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udcc4 PDF Upload & Library Management | Ingestion Engine |  | Upload academic PDFs to workspace: Default Workspace. Two-column parsing, section detection, and OCR fallba",
+    "screenshot": "docs\\qa_screenshots\\phase0\\01_upload.png"
+  },
+  {
+    "slug": "02_analysis",
+    "url_path": "/analysis",
+    "body_len": 2635,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Grounded Paper Analysis | Evidence Grounding |  | Verifiable, quote-backed component extraction with physical page citations in workspace: Default Workspace. |  | Sele",
+    "screenshot": "docs\\qa_screenshots\\phase0\\02_analysis.png"
+  },
+  {
+    "slug": "02b_keywords",
+    "url_path": "/keywords",
+    "body_len": 469,
+    "exceptions": [
+      "ImportError: cannot import name 'extract_paper_keywords' from 'modules.keyword_extraction' (C:\\Users\\JANNELA VAMSI\\Desktop\\anti_gravity\\modules\\keyword_extraction.py)\nTraceback:\nFile \"C:\\Users\\JANNELA VAMSI\\Desktop\\anti_gravity\\app.py\", line 126, in <module>\n    pg.run()\nFile \"C:\\Users\\JANNELA VAMSI\\Desktop\\anti_gravity\\pages\\2b_Keyword_Extraction.py\", line 14, in <module>\n    from modules.keyword_extraction import extract_paper_keywords\nCopy\nAsk Google\nAsk ChatGPT"
+    ],
+    "dialogs": [],
+    "preview": "ImportError: cannot import name 'extract_paper_keywords' from 'modules.keyword_extraction' (C:\\Users\\JANNELA VAMSI\\Desktop\\anti_gravity\\modules\\keyword_extracti",
+    "screenshot": "docs\\qa_screenshots\\phase0\\02b_keywords.png"
+  },
+  {
+    "slug": "03_search",
+    "url_path": "/search",
+    "body_len": 258,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Smart Hybrid Search | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | Ensure your da",
+    "screenshot": "docs\\qa_screenshots\\phase0\\03_search.png"
+  },
+  {
+    "slug": "04_assistant",
+    "url_path": "/assistant",
+    "body_len": 262,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Research Chat Assistant | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | Ensure you",
+    "screenshot": "docs\\qa_screenshots\\phase0\\04_assistant.png"
+  },
+  {
+    "slug": "05_comparison",
+    "url_path": "/comparison",
+    "body_len": 270,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Paper Comparison & Benchmarking | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | En",
+    "screenshot": "docs\\qa_screenshots\\phase0\\05_comparison.png"
+  },
+  {
+    "slug": "06_literature_review",
+    "url_path": "/literature_review",
+    "body_len": 266,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Literature Review Synthesis | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | Ensure",
+    "screenshot": "docs\\qa_screenshots\\phase0\\06_literature_review.png"
+  },
+  {
+    "slug": "07_research_gaps",
+    "url_path": "/research_gaps",
+    "body_len": 261,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Research Gap Discovery | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | Ensure your",
+    "screenshot": "docs\\qa_screenshots\\phase0\\07_research_gaps.png"
+  },
+  {
+    "slug": "08_trends",
+    "url_path": "/trends",
+    "body_len": 261,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udea8 Something went wrong rendering Trends & Export Center | An unexpected error occurred: page_header() got an unexpected keyword argument 'badge_text' | Ensure your",
+    "screenshot": "docs\\qa_screenshots\\phase0\\08_trends.png"
+  },
+  {
+    "slug": "09_settings",
+    "url_path": "/settings",
+    "body_len": 689,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\u2699\ufe0f Settings & System Diagnostics | System Hub |  | Manage LLM runtime providers, inspect hardware configuration, and review retrieval parameters. |  | \ud83e\udd16 LLM & Intelligen",
+    "screenshot": "docs\\qa_screenshots\\phase0\\09_settings.png"
+  }
+]
