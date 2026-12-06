@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from core.llm.prompts import PROMPTS_VERSION
+
 # ---------------------------------------------------------------------------
 # Document & Ingestion Schemas
 # ---------------------------------------------------------------------------
@@ -108,6 +110,15 @@ class ExtractedField(BaseModel):
     )
     verification_note: Optional[str] = Field(
         default=None, description="Diagnostic note on quote grounding outcome"
+    )
+    prompt_version: Optional[str] = Field(
+        default=PROMPTS_VERSION, description="Extraction prompt version used"
+    )
+    model_name: Optional[str] = Field(
+        default=None, description="LLM/fallback model identifier used for extraction"
+    )
+    verifier_version: Optional[str] = Field(
+        default="2.0.0", description="Quote verifier ruleset version used"
     )
 
 

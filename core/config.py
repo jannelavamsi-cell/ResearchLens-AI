@@ -7,9 +7,6 @@ import os
 from pathlib import Path
 from typing import Literal
 
-# Ensure HuggingFace Hub uses cached local models without network timeout
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
-
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,6 +18,12 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+    )
+
+    # Offline / Model Cache Behavior
+    offline_mode: bool = Field(
+        default=False,
+        description="When true, forces HF_HUB_OFFLINE=1 to prevent HuggingFace network requests",
     )
 
     # LLM Settings
@@ -48,6 +51,14 @@ class Settings(BaseSettings):
         default="BAAI/bge-small-en-v1.5", description="Sentence Transformers HuggingFace ID"
     )
     embedding_device: str = Field(default="cpu", description="Compute device: cpu or cuda")
+    use_bge_query_prefix: bool = Field(
+        default=False,
+        description="Prepend BGE retrieval instruction prefix when embedding search queries",
+    )
+    bge_query_prefix: str = Field(
+        default="Represent this sentence for searching relevant passages: ",
+        description="Instruction prefix for BGE query embeddings",
+    )
     reranker_model_name: str = Field(
         default="cross-encoder/ms-marco-MiniLM-L-6-v2", description="Cross-Encoder model ID"
     )
@@ -105,4 +116,6 @@ class Settings(BaseSettings):
 
 # Global settings singleton
 settings = Settings()
+if settings.offline_mode:
+    os.environ["HF_HUB_OFFLINE"] = "1"
 settings.ensure_directories()

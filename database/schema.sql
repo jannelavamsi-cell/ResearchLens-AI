@@ -72,6 +72,9 @@ CREATE TABLE IF NOT EXISTS extractions (
     user_override INTEGER NOT NULL DEFAULT 0,
     generation_mode TEXT DEFAULT 'llm',
     verification_note TEXT,
+    prompt_version TEXT,
+    model_name TEXT,
+    verifier_version TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (paper_id) REFERENCES papers(id) ON DELETE CASCADE,
     UNIQUE(paper_id, field_name)

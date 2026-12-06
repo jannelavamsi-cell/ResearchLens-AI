@@ -51,23 +51,32 @@ def render_settings() -> None:
 
         with col_p2:
             st.markdown("##### Real-Time Provider Health Check")
-            st.write("Executes an actual diagnostic ping to the configured model backend.")
+            st.write("Executes an actual uncached diagnostic ping to the configured model backend.")
             if st.button("🔌 Run Live Health Check", type="primary", use_container_width=True):
                 with st.spinner("Connecting to model backend..."):
                     llm = get_llm_client()
                     health = llm.health_check()
                     status = health.get("status", "error")
                     msg = health.get("message", "")
-                    model = health.get("model", "Unknown")
 
                     if status == "healthy":
-                        banner("success", "LLM Provider Connected", f"Successfully reached {settings.llm_provider.upper()} backend with model `{model}`.")
+                        banner("success", "LLM Provider Connected", f"{msg}")
                     elif status == "warning":
                         banner("warning", "Provider Warning", msg)
                     elif status == "unconfigured":
-                        banner("warning", "Provider Unconfigured", "Missing API key in `.env`. Please update your configuration.")
+                        banner("warning", "Provider Unconfigured", msg or "Missing API key in `.env`.")
                     else:
-                        banner("danger", "Connection Error", f"Failed to connect: {msg}", details=["Verify server is running if using Ollama.", "Check network connectivity or API key quota."])
+                        banner("danger", "Connection Error", msg, details=["Verify server is running if using Ollama.", "Check that GEMINI_MODEL is supported by your API key."])
+
+            if settings.llm_provider == "gemini" and st.button("📋 List Available Gemini Models", use_container_width=True):
+                with st.spinner("Querying accessible Gemini models..."):
+                    llm = get_llm_client()
+                    avail = llm.list_available_models() if hasattr(llm, "list_available_models") else []
+                    if avail:
+                        st.success(f"Found {len(avail)} models accessible with your API key:")
+                        st.code("\n".join(avail[:30]))
+                    else:
+                        st.warning("No models returned. Verify GEMINI_API_KEY and network connectivity.")
 
     with tab_retrieval:
         st.subheader("Hybrid Retrieval & Grounding Hyperparameters")

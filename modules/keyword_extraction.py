@@ -4,7 +4,7 @@ Combines KeyBERT (with MMR diversity), TF-IDF across the collection,
 and spaCy noun chunk / technical terminology extraction.
 """
 
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import spacy
 from keybert import KeyBERT
@@ -188,3 +188,45 @@ class KeywordExtractor:
 
         logger.info(f"Extracted {len(results)} merged keywords.")
         return results
+
+
+def extract_paper_keywords(
+    paper_id: str,
+    db: Optional[Any] = None,
+    top_n: int = 15,
+) -> List[Dict[str, Any]]:
+    """
+    Extracts and persists merged KeyBERT + TF-IDF + spaCy keywords for a stored paper ID.
+    """
+    if db is None:
+        from database.db_manager import DatabaseManager
+        db = DatabaseManager()
+
+    pages = db.get_pages(paper_id)
+    paper_text = "\n\n".join(p.get("text", "") for p in pages if p.get("text"))
+    if not paper_text.strip():
+        chunks = db.get_chunks(paper_id)
+        paper_text = "\n\n".join(c.get("text", "") for c in chunks if c.get("text"))
+
+    if not paper_text.strip():
+        return []
+
+    paper = db.get_paper(paper_id)
+    corpus: List[str] = []
+    if paper and paper.get("collection_id"):
+        for other in db.list_papers(paper["collection_id"]):
+            if other["id"] != paper_id:
+                other_pages = db.get_pages(other["id"])
+                txt = " ".join(p.get("text", "") for p in other_pages[:3])
+                if txt.strip():
+                    corpus.append(txt)
+
+    extractor = KeywordExtractor(top_n=top_n)
+    keywords = extractor.extract_paper_keywords(paper_text, collection_corpus=corpus or None)
+
+    with db.get_connection() as conn:
+        conn.execute("DELETE FROM keywords WHERE paper_id = ?", (paper_id,))
+    if keywords:
+        db.insert_keywords(paper_id, keywords)
+
+    return keywords

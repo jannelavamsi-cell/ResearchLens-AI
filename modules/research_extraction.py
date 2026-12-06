@@ -13,10 +13,13 @@ import spacy
 from rapidfuzz import fuzz
 from spacy.matcher import Matcher
 
+from core.config import settings
 from core.llm import get_llm_client
-from core.llm.prompts import EXTRACTION_SYSTEM_PROMPT
+from core.llm.prompts import EXTRACTION_SYSTEM_PROMPT, PROMPTS_VERSION
 from core.schemas import ExtractedField, StructuredPaperExtraction
 from database.db_manager import DatabaseManager
+
+VERIFIER_VERSION = "2.0.0"
 
 logger = logging.getLogger("researchlens.extraction")
 
@@ -532,25 +535,47 @@ def extract_paper_components(
     if not force_refresh:
         existing = db.get_extractions(paper_id)
         if existing and len(existing) >= 5:
-            logger.info(f"Loaded existing extractions for paper {paper_id}")
-            result = {}
-            for name, data in existing.items():
-                mode = data.get("generation_mode") or "llm"
-                if mode not in ("llm", "extractive_fallback"):
-                    mode = "llm"
-                result[name] = ExtractedField(
-                    field_name=name,
-                    value=data["value"],
-                    evidence_quote=data["evidence_quote"] or "",
-                    page=data["page_number"] or 0,
-                    confidence=data["confidence"] or 1.0,
-                    source_section=data["source_section"],
-                    verified=bool(data["verified"]),
-                    user_override=bool(data["user_override"]),
-                    generation_mode=mode,
-                    verification_note=data.get("verification_note"),
+            active_model = getattr(settings, f"{settings.llm_provider}_model", settings.gemini_model)
+            stale = any(
+                (not data.get("user_override"))
+                and (
+                    data.get("prompt_version") != PROMPTS_VERSION
+                    or data.get("verifier_version") != VERIFIER_VERSION
+                    or (
+                        data.get("generation_mode") == "llm"
+                        and data.get("model_name") is not None
+                        and data.get("model_name") != active_model
+                    )
                 )
-            return result
+                for data in existing.values()
+            )
+            if stale:
+                logger.info(
+                    f"Extraction cache stale for paper {paper_id} (prompt/model/verifier version changed); re-extracting."
+                )
+            else:
+                logger.info(f"Loaded existing extractions for paper {paper_id}")
+                result = {}
+                for name, data in existing.items():
+                    mode = data.get("generation_mode") or "llm"
+                    if mode not in ("llm", "extractive_fallback"):
+                        mode = "llm"
+                    result[name] = ExtractedField(
+                        field_name=name,
+                        value=data["value"],
+                        evidence_quote=data["evidence_quote"] or "",
+                        page=data["page_number"] or 0,
+                        confidence=data["confidence"] or 1.0,
+                        source_section=data["source_section"],
+                        verified=bool(data["verified"]),
+                        user_override=bool(data["user_override"]),
+                        generation_mode=mode,
+                        verification_note=data.get("verification_note"),
+                        prompt_version=data.get("prompt_version"),
+                        model_name=data.get("model_name"),
+                        verifier_version=data.get("verifier_version"),
+                    )
+                return result
 
     # Build prompt context
     context = build_extraction_context(paper_id, db)
@@ -558,9 +583,13 @@ def extract_paper_components(
     page_map = {p["page_number"]: p["text"] for p in pages}
 
     extraction_results: Dict[str, ExtractedField] = {}
+    used_model_name = getattr(settings, f"{settings.llm_provider}_model", settings.gemini_model)
 
     try:
         client = get_llm_client()
+        raw_model = getattr(client, "model_name", None)
+        if isinstance(raw_model, str) and raw_model.strip():
+            used_model_name = raw_model.strip()
         user_prompt = (
             f"Analyze the following research paper excerpts and extract the 9 structured research components.\n\n"
             f"{context}\n\n"
@@ -579,6 +608,9 @@ def extract_paper_components(
             for field_name in CORE_FIELDS:
                 field: ExtractedField = getattr(structured_output, field_name)
                 field.generation_mode = "llm"
+                field.prompt_version = PROMPTS_VERSION
+                field.model_name = used_model_name
+                field.verifier_version = VERIFIER_VERSION
                 if field.value == "Not stated in paper":
                     field.verified = False
                     field.verification_note = "Not stated"
@@ -613,8 +645,14 @@ def extract_paper_components(
             if name not in extraction_results:
                 extraction_results[name] = field
 
-    # Save to database
+    # Ensure version stamps on all stored fields
     for _field_name, field in extraction_results.items():
+        if not field.prompt_version:
+            field.prompt_version = PROMPTS_VERSION
+        if not field.model_name:
+            field.model_name = "extractive_fallback" if field.generation_mode == "extractive_fallback" else used_model_name
+        if not field.verifier_version:
+            field.verifier_version = VERIFIER_VERSION
         db.insert_or_update_extraction(paper_id, field)
 
     logger.info(f"Completed and stored extractions for paper {paper_id}")

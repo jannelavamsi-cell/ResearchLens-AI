@@ -137,19 +137,29 @@ source venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
+python -m spacy download en_core_web_sm
+
+# Pre-download HuggingFace embedding & reranker models (prints disk usage)
+# Windows:
+.\venv\Scripts\python.exe scripts\download_models.py
+# Linux / macOS:
+python scripts/download_models.py
 ```
 
 ### 3. Configuration
 Copy `.env.example` to `.env`:
 ```bash
+# Windows (PowerShell): Copy-Item .env.example .env
+# Linux / macOS:
 cp .env.example .env
 ```
 Configure your preferred LLM provider:
 ```env
 # Option A: Google Gemini (Free Tier)
+# Pick a Gemini model name that your API key can access today (verify in Settings -> List Available Gemini Models)
 LLM_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-1.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 
 # Option B: Local Ollama (Offline, Zero Data Leakage)
 LLM_PROVIDER=ollama

@@ -18,7 +18,7 @@ from core.schemas import ExtractedField, PageSchema
 logger = get_logger("db_manager")
 
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 4
 
 
 class DBManager:
@@ -150,6 +150,22 @@ class DBManager:
                 (3, "Stable paper numbers per collection and extraction generation_mode/verification_note"),
             )
             logger.info("Migration 3 successfully applied.")
+
+        if current_v < 4:
+            logger.info("Applying Migration 4: Extraction prompt/model/verifier cache version columns")
+            e_cols = {r[1] for r in conn.execute("PRAGMA table_info(extractions)").fetchall()}
+            if "prompt_version" not in e_cols:
+                conn.execute("ALTER TABLE extractions ADD COLUMN prompt_version TEXT")
+            if "model_name" not in e_cols:
+                conn.execute("ALTER TABLE extractions ADD COLUMN model_name TEXT")
+            if "verifier_version" not in e_cols:
+                conn.execute("ALTER TABLE extractions ADD COLUMN verifier_version TEXT")
+
+            conn.execute(
+                "INSERT INTO schema_version (version, description) VALUES (?, ?)",
+                (4, "Extraction prompt_version, model_name, verifier_version cache tracking"),
+            )
+            logger.info("Migration 4 successfully applied.")
 
     def get_schema_version(self) -> int:
         """Returns the current applied database schema version number."""
@@ -592,8 +608,8 @@ class DBManager:
             conn.execute(
                 """
                 INSERT INTO extractions
-                (id, paper_id, field_name, value, evidence_quote, page_number, confidence, source_section, verified, user_override, generation_mode, verification_note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, paper_id, field_name, value, evidence_quote, page_number, confidence, source_section, verified, user_override, generation_mode, verification_note, prompt_version, model_name, verifier_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(paper_id, field_name) DO UPDATE SET
                     value = excluded.value,
                     evidence_quote = excluded.evidence_quote,
@@ -603,7 +619,10 @@ class DBManager:
                     verified = excluded.verified,
                     user_override = excluded.user_override,
                     generation_mode = excluded.generation_mode,
-                    verification_note = excluded.verification_note
+                    verification_note = excluded.verification_note,
+                    prompt_version = excluded.prompt_version,
+                    model_name = excluded.model_name,
+                    verifier_version = excluded.verifier_version
                 WHERE extractions.user_override = 0 OR excluded.user_override = 1
                 """,
                 (
@@ -619,6 +638,9 @@ class DBManager:
                     1 if extraction.user_override else 0,
                     extraction.generation_mode,
                     extraction.verification_note,
+                    extraction.prompt_version,
+                    extraction.model_name,
+                    extraction.verifier_version,
                 ),
             )
 

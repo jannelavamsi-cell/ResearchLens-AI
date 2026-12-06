@@ -150,29 +150,49 @@ class GeminiClient(LLMClient):
 
         raise RuntimeError(f"Gemini structured generation failed after 3 attempts: {last_error}")
 
+    def list_available_models(self) -> list[str]:
+        """Lists Gemini models accessible to the configured API key via the SDK."""
+        if not self.client:
+            return []
+        try:
+            models = []
+            for m in self.client.models.list():
+                name = getattr(m, "name", "") or ""
+                if name.startswith("models/"):
+                    name = name[len("models/") :]
+                if name:
+                    models.append(name)
+            return sorted(set(models))
+        except Exception as e:
+            logger.warning(f"Failed to list Gemini models: {e}")
+            return []
+
     def health_check(self) -> Dict[str, Any]:
-        """Checks Gemini API connectivity."""
-        if not self.api_key:
+        """Checks live Gemini API connectivity directly (bypassing SQLite cache)."""
+        if not self.api_key or not self.client:
             return {
                 "status": "unconfigured",
                 "message": "GEMINI_API_KEY is not set in environment or .env.",
                 "model": self.model_name,
             }
         try:
-            # Lightweight probe
-            test_response = self.generate_text(
-                prompt="Say 'ResearchLens Ready'",
-                temperature=0.0,
-                max_tokens=10,
+            from google.genai import types
+
+            config = types.GenerateContentConfig(temperature=0.0, max_output_tokens=16)
+            resp = self.client.models.generate_content(
+                model=self.model_name,
+                contents="Reply with 'ResearchLens Ready'.",
+                config=config,
             )
+            probe_text = (getattr(resp, "text", "") or "").strip()
             return {
                 "status": "healthy",
-                "message": f"Connected to Gemini API ({self.model_name}). Probe: {test_response.strip()}",
+                "message": f"Connected to Gemini API ({self.model_name}). Probe: {probe_text}",
                 "model": self.model_name,
             }
         except Exception as e:
             return {
                 "status": "error",
-                "message": f"Gemini API check failed: {str(e)}",
+                "message": f"Gemini API check failed for '{self.model_name}': {str(e)}",
                 "model": self.model_name,
             }
