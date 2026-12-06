@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.9.6] - 2026-12-06 (Phase 6: Documentation Sync, Screenshots & Final Check)
+- **Doc Synchronization (`scripts/sync_docs.py`, `README.md`, `docs/PROJECT_REPORT_NOTES.md`, `tests/test_phase6_sync.py`):** Added idempotent `scripts/sync_docs.py` synchronizing `evaluation/results.json` into `README.md` and `docs/PROJECT_REPORT_NOTES.md` between `SYNC_EVAL` markers, replacing stale synthetic figures (`1.000`, `Macro F1 0.491`, `56 passed`) with actual verified test badges (`140`->`141 passed`, `85%` coverage) and honest `TODO(human)` markers.
+- **Discrepancy Audit & Limits (`docs/REPORT_FIXES.md`, `README.md`):** Documented all resolved baseline report discrepancies and added explicit Windows/Linux installation commands + Known Limitations to `README.md`.
+- **UI Screenshots (`assets/screenshots/`, `docs/screenshot_captions.md`):** Captured and visually inspected fresh Light (11 pages), Dark (`00_dashboard_saas_dark.png`), and responsive (`mobile`, `tablet`) UI screenshots.
+- **Final Check (`docs/final_check.md`):** Verified `141 passed` (`pytest -q`), `ruff check` 0 errors across source/test/script packages, and documented open `TODO(human)` items.
+
 ## [v0.9.5] - 2026-12-06 (Phase 5: Honest Evaluation Harness)
 - **D1 (`evaluation/eval_extraction.py`):** Removed hardcoded `recall = avg * 0.95` multiplier; implemented genuine bipartite item-set / token Precision, Recall, and F1 (`compute_item_set_prf`) with per-field support counts and failure-case tracking, plus `load_human_verified_testset()` that filters exclusively for `"human_verified": true` non-placeholder entries.
 - **D2 (`evaluation/eval_retrieval.py`):** Added genuine human `(filename, page)` relevance evaluation alongside Hit-Rate@K, true multi-page Recall@K and nDCG@K denominators, per-query breakdowns (`include_details=True`), 95% bootstrap confidence intervals (`bootstrap_ci`), and small-sample warnings (`n < 20`).

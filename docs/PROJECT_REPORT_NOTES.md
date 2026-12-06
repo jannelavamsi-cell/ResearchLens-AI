@@ -82,20 +82,21 @@ Academic researchers spend disproportionate hours manually reviewing literature,
 
 ## 8. Empirical Evaluation & Ablation Analysis
 
-A reproducible evaluation benchmark suite was designed to quantify system performance across information retrieval, structured extraction, and RAG claim verification.
+A reproducible evaluation benchmark suite quantifies retrieval, structured extraction, and RAG claim verification strictly against human-verified ground truth (`"human_verified": true`). Synthetic fixture checks are isolated under `evaluation/smoke_synthetic/` so pipeline smoke tests are never presented as real-paper benchmark metrics.
 
-### 8.1 Retrieval Ablation Study (Precision@3, Recall@3, MRR, nDCG@3)
+<!-- SYNC_EVAL_START -->
+> **Evaluation Status:** `Refused — Incomplete Human Labels (TODO(human))`  
+> **Last Checked:** `2026-12-06 10:14 UTC` (`dfe12d2`)
 
-| Retrieval Mode | Precision@3 | Recall@3 | MRR | nDCG@3 |
-|---|:---:|:---:|:---:|:---:|
-| **Dense Only (FAISS `bge-small-en-v1.5`)** | 0.917 | 1.000 | 0.875 | 0.923 |
-| **Sparse Only (Okapi BM25)** | 0.750 | 0.750 | 0.750 | 0.750 |
-| **Hybrid (RRF $k=60$)** | 0.833 | 1.000 | 0.875 | 0.908 |
-| **Hybrid + Reranker (`ms-marco-MiniLM-L-6-v2`)** | **1.000** | **1.000** | **1.000** | **1.000** |
+No real-paper annotation files in `evaluation/testset/` are currently marked `"human_verified": true` with non-placeholder labels. Real benchmark scores are intentionally **not fabricated**:
 
-**Discussion:** The ablation study confirms that dense retrieval alone struggles with exact technical strings (e.g. specific dataset names), while BM25 alone fails on paraphrased academic queries. Reciprocal Rank Fusion ($k=60$) successfully retrieves the union of relevant candidates, and Cross-Encoder reranking ensures that the most semantically relevant passage is placed at rank 1, achieving perfect Precision@3 ($1.000$) and MRR ($1.000$) on the evaluation queries.
+| Suite | Metrics | Real-Paper Status |
+| --- | --- | --- |
+| Retrieval Ablation (Dense / BM25 / Hybrid / Rerank) | Precision@3, Recall@3, Hit-Rate@3, MRR, nDCG@3 | `TODO(human)` — Awaiting human relevance judgments |
+| Grounded Extraction (9 Fields) | Macro P / R / F1, Quote Verification | `TODO(human)` — Awaiting human gold fields |
+| Conversational RAG Faithfulness | Support Score, Citations, Unanswerable Rate | `TODO(human)` — Awaiting human QA set |
 
-### 8.2 Extraction & Citation Verification Performance
-- **Evidence Quote Verification Accuracy:** `94.4%` — 94.4% of extracted quotes are successfully verified against the cited physical page text.
-- **Overall Macro F1:** `0.491` across the 8 extraction fields under zero-shot prompting.
-- **Human Ground Truth Generation:** The system includes `evaluation/generate_label_template.py`, which auto-generates Markdown labelling sheets and JSON schemas from uploaded PDFs so researchers can contribute ground-truth annotations without synthetic biases.
+Unverified template files detected: `9` (see [evaluation/RESULTS.md](evaluation/RESULTS.md) and [evaluation/label_kit/README.md](evaluation/label_kit/README.md)). Pipeline sanity tests on synthetic fixtures live separately in [evaluation/smoke_synthetic/smoke_results.md](evaluation/smoke_synthetic/smoke_results.md).
+<!-- SYNC_EVAL_END -->
+
+See `evaluation/generate_label_template.py` and `evaluation/label_kit/README.md` for creating human-verified annotations.

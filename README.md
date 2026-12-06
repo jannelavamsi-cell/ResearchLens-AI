@@ -3,8 +3,8 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Streamlit App](https://img.shields.io/badge/Streamlit-1.38+-FF4B4B.svg)](https://streamlit.io)
-[![Test Suite](https://img.shields.io/badge/pytest-56%20passed-brightgreen.svg)](tests/)
-[![Coverage](https://img.shields.io/badge/coverage-82%25-green.svg)](tests/)
+[![Test Suite](https://img.shields.io/badge/pytest-141%20passed-brightgreen.svg)](tests/)
+[![Coverage](https://img.shields.io/badge/coverage-85%25-green.svg)](tests/)
 [![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -93,22 +93,22 @@ flowchart TD
 
 ## 📊 Empirical Evaluation & Ablation Study
 
-Evaluated on academic evaluation queries across research PDFs:
+<!-- SYNC_EVAL_START -->
+> **Evaluation Status:** `Refused — Incomplete Human Labels (TODO(human))`  
+> **Last Checked:** `2026-12-06 10:14 UTC` (`dfe12d2`)
 
-### Retrieval Ablation Study
+No real-paper annotation files in `evaluation/testset/` are currently marked `"human_verified": true` with non-placeholder labels. Real benchmark scores are intentionally **not fabricated**:
 
-| Retrieval Strategy | Precision@3 | Recall@3 | MRR | nDCG@3 |
-|---|:---:|:---:|:---:|:---:|
-| **Dense Only (`bge-small-en-v1.5`)** | 0.917 | 1.000 | 0.875 | 0.923 |
-| **Sparse Only (Okapi BM25)** | 0.750 | 0.750 | 0.750 | 0.750 |
-| **Hybrid Fusion (RRF $k=60$)** | 0.833 | 1.000 | 0.875 | 0.908 |
-| **Hybrid + Reranker (`ms-marco-MiniLM-L-6-v2`)** | **1.000** | **1.000** | **1.000** | **1.000** |
+| Suite | Metrics | Real-Paper Status |
+| --- | --- | --- |
+| Retrieval Ablation (Dense / BM25 / Hybrid / Rerank) | Precision@3, Recall@3, Hit-Rate@3, MRR, nDCG@3 | `TODO(human)` — Awaiting human relevance judgments |
+| Grounded Extraction (9 Fields) | Macro P / R / F1, Quote Verification | `TODO(human)` — Awaiting human gold fields |
+| Conversational RAG Faithfulness | Support Score, Citations, Unanswerable Rate | `TODO(human)` — Awaiting human QA set |
 
-- **Evidence Quote Verification Rate:** `94.4%` across extracted scientific components.
-- **Overall Macro F1:** `0.491` across the 8 extraction fields under zero-shot prompting.
-- **Human Annotation Support:** `python -m evaluation.generate_label_template --all-db` generates Markdown and JSON ground-truth sheets from uploaded PDFs for bias-free evaluation.
+Unverified template files detected: `9` (see [evaluation/RESULTS.md](evaluation/RESULTS.md) and [evaluation/label_kit/README.md](evaluation/label_kit/README.md)). Pipeline sanity tests on synthetic fixtures live separately in [evaluation/smoke_synthetic/smoke_results.md](evaluation/smoke_synthetic/smoke_results.md).
+<!-- SYNC_EVAL_END -->
 
-See [evaluation/RESULTS.md](evaluation/RESULTS.md) for full benchmark logs and methodology.
+See [evaluation/RESULTS.md](evaluation/RESULTS.md) for status, missing human-verified sheets, and instructions.
 
 ---
 
@@ -182,22 +182,30 @@ Open your browser at `http://localhost:8501`.
 
 ## 🧪 Testing & Verification
 
-```bash
-# Run unit and integration test suite (55 tests)
-pytest -v
-
-# Run with coverage report
-pytest --cov=core --cov=modules --cov=evaluation tests/
-
-# Run code style and linting
-ruff check .
-
-# Run the empirical evaluation benchmark
-python -m evaluation.report
-
-# Generate ground-truth annotation sheets from ingested PDFs
-python -m evaluation.generate_label_template --all-db
+```powershell
+# Windows (PowerShell)
+.\venv\Scripts\python.exe -m pytest -q --cov --cov-report=term-missing
+.\venv\Scripts\ruff.exe check core database modules pages ui evaluation tests scripts
+.\venv\Scripts\python.exe -m evaluation.report
+.\venv\Scripts\python.exe scripts\sync_docs.py
 ```
+
+```bash
+# Linux / macOS
+pytest -q --cov --cov-report=term-missing
+ruff check core database modules pages ui evaluation tests scripts
+python -m evaluation.report
+python scripts/sync_docs.py
+```
+
+---
+
+## ⚠️ Known Limitations
+
+- **Human Benchmark Ground Truth (`TODO(human)`):** No real-paper annotations in `evaluation/testset/` have `"human_verified": true` yet; real-paper precision/recall/F1 and retrieval metrics will remain unreported (`TODO(human)`) until annotated by a human reviewer.
+- **OCR Requires Tesseract Binary:** Scanned PDF pages without embedded text trigger a scanned-page warning; automatic OCR requires the external `tesseract` system binary installed on `PATH`.
+- **Borderless / Vector-Chart Tables:** PyMuPDF `find_tables()` primarily recovers ruled/grid tables; borderless multi-line merged tables use conservative word-position reconstruction with a refusal gate (`normalization_reliable=false` when ambiguous), while pure vector plots without captions remain challenging.
+- **Extractive Fallback vs Live LLM:** When cloud/local LLM credentials are absent or failing, extraction and RAG switch transparently to lexical extractive fallback (`generation_mode="extractive_fallback"`), visibly flagged in both UI badges and evaluation reports.
 
 ---
 
@@ -232,21 +240,24 @@ ResearchLens-AI/
 │   ├── research_gap.py         # Author-declared limitation aggregator
 │   ├── references.py           # IEEE, APA, and BibTeX citation formatter
 │   └── export_generator.py     # DOCX, Markdown, and PDF export engine
-├── pages/                      # Streamlit application pages (1 to 8)
+├── pages/                      # Streamlit application pages (1 to 9 + 2b)
 ├── ui/                         # Modern academic UI design system
 │   ├── theme.py                # CSS design tokens & responsive styling
 │   └── components.py           # Reusable cards, citation pills, verification badges
 ├── evaluation/                 # Reproducible benchmark harness
-│   ├── report.py               # Benchmark runner (Dense vs BM25 vs RRF vs Reranker)
+│   ├── report.py               # Honest human-verified evaluator (refuses if 0 human labels)
+│   ├── smoke_synthetic/        # Isolated synthetic fixture sanity check
+│   ├── label_kit/              # Instructions & schema for human annotation
 │   ├── generate_label_template.py # Ground-truth sheet generator
-│   └── RESULTS.md              # Empirical benchmark results
-├── docs/                       # Project documentation & screenshots
+│   └── RESULTS.md              # Honest evaluation status / verified metrics
+├── docs/                       # Project documentation & reports
 │   ├── ARCHITECTURE.md         # Full system architecture specification
-│   ├── DECISIONS.md            # Technical decisions log (DEC-001 - DEC-016)
+│   ├── DECISIONS.md            # Technical decisions log
 │   ├── USER_GUIDE.md           # Step-by-step end-user manual
-│   ├── PROJECT_REPORT_NOTES.md # Academic report notes (B.Tech/M.Tech level)
-│   └── ui_screenshots/         # Verified browser screenshots
-└── tests/                      # Automated test suite (55 tests)
+│   ├── REPORT_FIXES.md         # Discrepancy audit & documentation fixes
+│   ├── PROJECT_REPORT_NOTES.md # Academic report notes (synced from results.json)
+│   └── qa_screenshots/         # Automated UI verification screenshots
+└── tests/                      # Automated test suite (140 tests)
 ```
 
 ---
