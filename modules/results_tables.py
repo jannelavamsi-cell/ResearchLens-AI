@@ -44,6 +44,7 @@ def evaluate_table_candidate(
     section_name: Optional[str] = None,
     surrounding_text: Optional[str] = None,
     caption: Optional[str] = None,
+    image_bboxes: Optional[List[Tuple[float, float, float, float]]] = None,
 ) -> Tuple[bool, Optional[str]]:
     """
     Evaluates whether raw tabular extraction constitutes a genuine, well-formed table
@@ -162,6 +163,16 @@ def evaluate_table_candidate(
         caption and re.match(r"^(Table\s+\d+|TABLE\s+[IVXLCDM\d]+)", caption.strip(), re.IGNORECASE)
     )
 
+    # 6b. Reject pseudocode / algorithm boxes (e.g. 'Algorithm 1: ...')
+    header_probe = " ".join(str(h) for h in (headers or []))
+    first_row_probe = " ".join(str(c) for c in (rows[0] if rows else []))
+    if not has_table_caption and re.search(
+        r"\b(?:algorithm|listing|procedure)\s+\d+\s*[:\.\-]?",
+        f"{header_probe} {first_row_probe}",
+        re.IGNORECASE,
+    ):
+        return False, "Algorithm/pseudocode box detected instead of data table"
+
     if is_ref_sec and not has_table_caption:
         return False, "Located inside references or bibliography section"
 
@@ -174,6 +185,21 @@ def evaluate_table_candidate(
         coverage_ratio = table_height / page_height
         if coverage_ratio > MAX_PAGE_HEIGHT_COVERAGE:
             return False, f"Table vertical coverage exceeds {MAX_PAGE_HEIGHT_COVERAGE:.0%} of page height ({coverage_ratio:.1%})"
+
+    # 9. Reject candidates substantially overlapping embedded raster figures/images
+    if bbox is not None and image_bboxes and not has_table_caption:
+        tx0, ty0, tx1, ty1 = bbox
+        t_area = max(0.0, tx1 - tx0) * max(0.0, ty1 - ty0)
+        if t_area > 0.0:
+            max_overlap = 0.0
+            for ix0, iy0, ix1, iy1 in image_bboxes:
+                iw = max(0.0, min(tx1, ix1) - max(tx0, ix0))
+                ih = max(0.0, min(ty1, iy1) - max(ty0, iy0))
+                ov = (iw * ih) / t_area
+                if ov > max_overlap:
+                    max_overlap = ov
+            if max_overlap >= 0.35:
+                return False, f"Overlaps image/figure bounding box ({max_overlap:.0%})"
 
     return True, None
 
@@ -1268,11 +1294,13 @@ def extract_tables_from_pdf(
     pdf_path: str,
     paper_id: str,
     db: Optional[DatabaseManager] = None,
+    rejected_out: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Finds, filters, classifies, and normalizes tables across all pages of a research PDF.
     Persists accepted, well-formed tables to the database if db is provided.
     Preserves raw table extraction while recording rejection reasons for filtered candidates.
+    If rejected_out is supplied, appends rejected candidate payloads to it.
     """
     if not os.path.exists(pdf_path):
         logger.error(f"PDF not found for table extraction: {pdf_path}")
@@ -1299,6 +1327,16 @@ def extract_tables_from_pdf(
 
             if not table_finder.tables:
                 continue
+
+            page_image_bboxes: List[Tuple[float, float, float, float]] = [
+                tuple(b[:4]) for b in page.get_text("blocks") if len(b) > 6 and b[6] == 1
+            ]
+            try:
+                for img_info in page.get_image_info(xrefs=True):
+                    if "bbox" in img_info:
+                        page_image_bboxes.append(tuple(img_info["bbox"]))
+            except Exception:
+                pass
 
             for t_idx, table in enumerate(table_finder.tables):
                 # Clean cell extraction via row cell bounding boxes to preserve intact decimals
@@ -1370,6 +1408,7 @@ def extract_tables_from_pdf(
                     bbox=bbox,
                     page_height=page.rect.height,
                     caption=caption,
+                    image_bboxes=page_image_bboxes,
                 )
 
                 classification = classify_table(headers, cleaned_rows, caption=caption)
@@ -1441,6 +1480,8 @@ def extract_tables_from_pdf(
                             table_json=json.dumps(table_data),
                         )
                 else:
+                    if rejected_out is not None:
+                        rejected_out.append(table_data)
                     logger.debug(
                         f"Page {page_num} table {t_idx+1} rejected: {rejection_reason}"
                     )
@@ -1455,11 +1496,12 @@ def extract_tables_from_pdf(
 def get_paper_results_tables(
     paper_id: str,
     db: DatabaseManager,
+    include_rejected: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Retrieves stored tables for a paper, decoding and normalizing their JSON payloads.
-    Guarantees consistent keys: page_number, table_index, headers, rows, row_count, col_count,
-    is_accepted, classification, normalized_records, etc.
+    By default returns accepted tables only. When include_rejected=True, also collects
+    rejected candidates from the paper's source PDF (when present on disk) for debugging.
     """
     rows = db.get_results_tables(paper_id)
     tables = []
@@ -1471,8 +1513,20 @@ def get_paper_results_tables(
             data["id"] = r.get("id")
             if not data.get("page_number"):
                 data["page_number"] = r.get("page_number", 1)
-            tables.append(normalize_table_dict(data))
+            norm = normalize_table_dict(data)
+            if include_rejected or norm.get("is_accepted", True):
+                tables.append(norm)
         except (json.JSONDecodeError, TypeError) as e:
             logger.warning(f"Error decoding table JSON for record {r.get('id')}: {e}")
             continue
+
+    if include_rejected:
+        paper = db.get_paper(paper_id)
+        file_path = paper.get("file_path") if paper else None
+        if file_path and os.path.exists(file_path):
+            rejected_list: List[Dict[str, Any]] = []
+            extract_tables_from_pdf(file_path, paper_id, db=None, rejected_out=rejected_list)
+            tables.extend(rejected_list)
+            tables.sort(key=lambda t: (t.get("page_number", 1), t.get("table_index", 1)))
+
     return tables

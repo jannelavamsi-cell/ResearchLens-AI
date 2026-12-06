@@ -12,13 +12,7 @@ import pymupdf
 
 from core.logging_config import get_logger
 from core.schemas import PageSchema
-from modules.results_tables import (
-    classify_table,
-    evaluate_table_candidate,
-    extract_table_caption,
-    normalize_results_records,
-    normalize_table_dict,
-)
+from modules.results_tables import extract_tables_from_pdf
 from modules.text_preprocessing import clean_page_text, detect_repeated_headers_footers
 
 logger = get_logger("pdf_processor")
@@ -174,89 +168,8 @@ class PDFProcessor:
 
                 raw_pages.append((page_num, page_text, is_ocr))
 
-                # Attempt Table Extraction via PyMuPDF find_tables()
-                try:
-                    tables = page.find_tables()
-                    for table_idx, tab in enumerate(tables):
-                        grid_rows = []
-                        if hasattr(tab, "rows") and tab.rows:
-                            for r_obj in tab.rows:
-                                row_vals = []
-                                for c in r_obj.cells:
-                                    if c:
-                                        w_list = page.get_text("words", clip=pymupdf.Rect(c))
-                                        txt = " ".join(w[4] for w in w_list)
-                                        row_vals.append(txt.strip())
-                                    else:
-                                        row_vals.append("")
-                                grid_rows.append(row_vals)
-
-                        if not grid_rows:
-                            df_data = tab.extract() or []
-                            for r in df_data:
-                                grid_rows.append([str(c).strip() if c is not None else "" for c in r])
-
-                        if grid_rows and len(grid_rows) > 1:
-                            raw_headers = [
-                                str(c).strip() if c else f"Col_{i+1}"
-                                for i, c in enumerate(grid_rows[0])
-                            ]
-                            cleaned_rows = grid_rows[1:]
-                            bbox = tuple(tab.bbox)
-                            caption = extract_table_caption(page, bbox)
-                            is_accepted, rejection_reason = evaluate_table_candidate(
-                                headers=raw_headers,
-                                rows=cleaned_rows,
-                                bbox=bbox,
-                                page_height=page.rect.height,
-                                caption=caption,
-                            )
-                            classification = classify_table(raw_headers, cleaned_rows, caption=caption)
-                            is_res = (classification == "results")
-
-                            norm_res = {"records": [], "reliable": False, "note": "Non-results table"}
-                            if is_accepted and is_res:
-                                norm_res = normalize_results_records(
-                                    headers=raw_headers,
-                                    rows=cleaned_rows,
-                                    page_number=page_num,
-                                    caption=caption,
-                                )
-
-                            table_data = normalize_table_dict(
-                                {
-                                    "page_number": page_num,
-                                    "page": page_num,
-                                    "table_index": table_idx + 1,
-                                    "headers": raw_headers,
-                                    "header": raw_headers,
-                                    "rows": cleaned_rows,
-                                    "row_count": len(cleaned_rows),
-                                    "col_count": len(raw_headers),
-                                    "caption": caption,
-                                    "is_results_table": is_res,
-                                    "is_accepted": is_accepted,
-                                    "rejection_reason": rejection_reason,
-                                    "classification": classification,
-                                    "normalized_records": norm_res["records"],
-                                    "normalization_reliable": norm_res["reliable"],
-                                    "normalization_note": norm_res["note"],
-                                    "raw_table": {
-                                        "raw_headers": raw_headers,
-                                        "raw_rows": cleaned_rows,
-                                        "bbox": bbox,
-                                        "caption": caption,
-                                    },
-                                }
-                            )
-                            if is_accepted:
-                                extracted_tables.append(table_data)
-                            else:
-                                logger.debug(
-                                    f"Page {page_num} table {table_idx+1} rejected: {rejection_reason}"
-                                )
-                except Exception as e:
-                    logger.debug(f"Table extraction skipped on page {page_num}: {e}")
+            # Single source of truth for table extraction, filtering, reconstruction, and normalization
+            extracted_tables = extract_tables_from_pdf(str(path), paper_id="", db=None)
 
             # Pass 2: Detect recurring headers/footers across pages
             all_texts = [p[1] for p in raw_pages]

@@ -30,6 +30,7 @@ class SectionSpan(BaseModel):
     section_name: str = Field(..., description="Detected section heading")
     page_start: int = Field(..., description="Page where section begins")
     page_end: int = Field(..., description="Page where section ends")
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0, description="Section detection confidence")
 
 
 class ChunkSchema(BaseModel):
@@ -49,7 +50,7 @@ class PaperMetadata(BaseModel):
     """Bibliographic metadata for a research paper."""
 
     title: Optional[str] = Field(default="Untitled Paper", description="Paper title")
-    authors: Optional[str] = Field(default="Unknown Authors", description="Author list")
+    authors: Optional[str] = Field(default=None, description="Author list")
     year: Optional[int] = Field(default=None, description="Publication year")
     venue: Optional[str] = Field(default=None, description="Conference or journal venue")
     doi: Optional[str] = Field(default=None, description="Digital Object Identifier")

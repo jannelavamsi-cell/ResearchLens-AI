@@ -1,0 +1,101 @@
+[
+  {
+    "slug": "00_dashboard",
+    "url_path": "/",
+    "body_len": 2540,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Welcome to ResearchLens AI |  | Intelligent, evidence-grounded research paper analysis and comparative literature review platform. Active workspace: Default Work",
+    "screenshot": "docs\\qa_screenshots\\phase3\\00_dashboard.png"
+  },
+  {
+    "slug": "01_upload",
+    "url_path": "/upload",
+    "body_len": 2693,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udcc4 PDF Upload & Library Management | Ingestion Engine |  | Upload academic PDFs to workspace: Default Workspace. Two-column parsing, section detection, and OCR fallba",
+    "screenshot": "docs\\qa_screenshots\\phase3\\01_upload.png"
+  },
+  {
+    "slug": "02_analysis",
+    "url_path": "/analysis",
+    "body_len": 2718,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Grounded Paper Analysis | Evidence Grounding |  | Verifiable, quote-backed component extraction with physical page citations in workspace: Default Workspace. |  | Sele",
+    "screenshot": "docs\\qa_screenshots\\phase3\\02_analysis.png"
+  },
+  {
+    "slug": "02b_keywords",
+    "url_path": "/keywords",
+    "body_len": 471,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83c\udff7\ufe0f Keyword Intelligence & Topic Hub | NLP Extraction |  | Explore KeyBERT and academic domain keywords across individual papers and whole collections. |  | \ud83d\udcc4 Per-Paper ",
+    "screenshot": "docs\\qa_screenshots\\phase3\\02b_keywords.png"
+  },
+  {
+    "slug": "03_search",
+    "url_path": "/search",
+    "body_len": 557,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Smart Hybrid Search | FAISS + BM25 + RRF + Cross-Encoder |  | Multi-stage vector & lexical retrieval with reciprocal rank fusion across Default Workspace |  | Research",
+    "screenshot": "docs\\qa_screenshots\\phase3\\03_search.png"
+  },
+  {
+    "slug": "04_assistant",
+    "url_path": "/assistant",
+    "body_len": 1324,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "Skip to main content |  | Overview |  | dashboard |  | Dashboard |  | Library |  | upload_file |  | PDF Upload |  | Analyze |  | analytics |  | Paper Analysis |  | label |  | Keyword Extraction |  | search |  | S",
+    "screenshot": "docs\\qa_screenshots\\phase3\\04_assistant.png"
+  },
+  {
+    "slug": "05_comparison",
+    "url_path": "/comparison",
+    "body_len": 895,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Cross-Paper Comparative Analysis | Grounded Matrix + Comparability Guard |  | Side-by-side benchmarking and component contrast across literature in Default Workspa",
+    "screenshot": "docs\\qa_screenshots\\phase3\\05_comparison.png"
+  },
+  {
+    "slug": "06_literature_review",
+    "url_path": "/literature_review",
+    "body_len": 613,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Academic Literature Review Draft | Thematic Clustering + Multi-Style Citations |  | Automated thematic clustering and synthesis with verifiable citations across De",
+    "screenshot": "docs\\qa_screenshots\\phase3\\06_literature_review.png"
+  },
+  {
+    "slug": "07_research_gaps",
+    "url_path": "/research_gaps",
+    "body_len": 2233,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Research Gaps & Opportunity Discovery | Limitation Mining + Thesis Proposals |  | Synthesizes author-acknowledged limitations, boundary conditions, and recurrent c",
+    "screenshot": "docs\\qa_screenshots\\phase3\\07_research_gaps.png"
+  },
+  {
+    "slug": "08_trends",
+    "url_path": "/trends",
+    "body_len": 2652,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\ud83d\udd2c Research Trends & Document Export | Visual Analytics + Export Hub |  | Corpus analytics, thematic distributions, and multi-format document compilation for Default ",
+    "screenshot": "docs\\qa_screenshots\\phase3\\08_trends.png"
+  },
+  {
+    "slug": "09_settings",
+    "url_path": "/settings",
+    "body_len": 731,
+    "exceptions": [],
+    "dialogs": [],
+    "preview": "\u2699\ufe0f Settings & System Diagnostics | System Hub |  | Manage LLM runtime providers, inspect hardware configuration, and review retrieval parameters. |  | \ud83e\udd16 LLM & Intelligen",
+    "screenshot": "docs\\qa_screenshots\\phase3\\09_settings.png"
+  }
+]

@@ -270,11 +270,11 @@ def render_upload_page() -> None:
         for p in papers:
             pid = p.get("id", "")
             title = p.get("title") or p.get("filename", "Untitled Paper")
-            authors = p.get("authors") or "Authors not detected"
-            year = p.get("year") or "Year unknown"
+            authors = p.get("authors") or "Not found"
+            year = p.get("year") or "Not found"
             pages = p.get("n_pages", 0)
             status = p.get("status", "ready")
-            doi = p.get("doi") or "No DOI"
+            doi = p.get("doi") or "Not found"
 
             with st.container(border=True):
                 col_meta, col_status, col_actions = st.columns([3, 1, 1])
